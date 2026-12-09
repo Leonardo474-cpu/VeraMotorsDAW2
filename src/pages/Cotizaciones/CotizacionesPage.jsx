@@ -1,0 +1,751 @@
+import { useMemo, useState } from 'react';
+import {
+  CheckCircle2,
+  Edit2,
+  Eye,
+  FileSpreadsheet,
+  Plus,
+  Search,
+  Trash2,
+  XCircle,
+} from 'lucide-react';
+import { useApp } from '../../context/AppContext';
+import { COTIZACION_STATE_BADGE, COTIZACION_STATES } from '../../utils/constants';
+import { formatCurrency, formatDate, getClienteNombre } from '../../utils/formatters';
+import { Badge } from '../../components/common/Badge';
+import { EmptyState } from '../../components/common/EmptyState';
+import { Modal } from '../../components/modals/Modal';
+
+export function CotizacionesPage() {
+  const {
+    cotizaciones,
+    ods,
+    clientes,
+    vehiculos,
+    productos,
+    addCotizacion,
+    updateCotizacion,
+    aprobarCotizacion,
+    rechazarCotizacion,
+  } = useApp();
+
+  const [search, setSearch] = useState('');
+  const [filterEstado, setFilterEstado] = useState('Todos');
+
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [detailCotId, setDetailCotId] = useState(null);
+
+  const [form, setForm] = useState({
+    odsId: '',
+    estado: 'Pendiente de aprobación',
+    descuentoPorcentaje: 0,
+    impuestoPorcentaje: 18,
+    observaciones: '',
+    servicios: [{ id: 's-1', descripcion: '', cantidad: 1, precioUnitario: 0 }],
+    repuestos: [],
+  });
+  const [errors, setErrors] = useState({});
+
+  const calcTotals = (cot) => {
+    const subServ = (cot.servicios || []).reduce(
+      (s, i) => s + Number(i.cantidad || 0) * Number(i.precioUnitario || 0),
+      0
+    );
+    const subRep = (cot.repuestos || []).reduce(
+      (s, i) => s + Number(i.cantidad || 0) * Number(i.precioUnitario || 0),
+      0
+    );
+    const subtotal = subServ + subRep;
+    const descuento = subtotal * (Number(cot.descuentoPorcentaje || 0) / 100);
+    const base = Math.max(0, subtotal - descuento);
+    const impuesto = base * (Number(cot.impuestoPorcentaje || 0) / 100);
+    const total = base + impuesto;
+    return { subServ, subRep, subtotal, descuento, base, impuesto, total };
+  };
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return cotizaciones.filter((c) => {
+      if (filterEstado !== 'Todos' && c.estado !== filterEstado) return false;
+      if (!q) return true;
+      const odsObj = ods.find((o) => o.id === c.odsId);
+      const cli = odsObj ? clientes.find((x) => x.id === odsObj.clienteId) : null;
+      const veh = odsObj ? vehiculos.find((v) => v.id === odsObj.vehiculoId) : null;
+      return (
+        c.codigo.toLowerCase().includes(q) ||
+        (odsObj?.codigo || '').toLowerCase().includes(q) ||
+        (veh?.placa || '').toLowerCase().includes(q) ||
+        getClienteNombre(cli).toLowerCase().includes(q)
+      );
+    });
+  }, [cotizaciones, ods, clientes, vehiculos, search, filterEstado]);
+
+  const openCreate = () => {
+    const firstOds = ods.find((o) => o.estado !== 'Archivado') || ods[0];
+    setEditingId(null);
+    setForm({
+      odsId: firstOds?.id || '',
+      estado: 'Pendiente de aprobación',
+      descuentoPorcentaje: 0,
+      impuestoPorcentaje: 18,
+      observaciones: '',
+      servicios: [{ id: `s-${Date.now()}`, descripcion: '', cantidad: 1, precioUnitario: 120 }],
+      repuestos: [],
+    });
+    setErrors({});
+    setFormOpen(true);
+  };
+
+  const openEdit = (cot) => {
+    setEditingId(cot.id);
+    setForm({
+      odsId: cot.odsId,
+      estado: cot.estado,
+      descuentoPorcentaje: cot.descuentoPorcentaje,
+      impuestoPorcentaje: cot.impuestoPorcentaje,
+      observaciones: cot.observaciones || '',
+      servicios: (cot.servicios || []).map((s) => ({ ...s })),
+      repuestos: (cot.repuestos || []).map((r) => ({ ...r })),
+    });
+    setErrors({});
+    setFormOpen(true);
+  };
+
+  const handleSave = (e) => {
+    e.preventDefault();
+    const next = {};
+    if (!form.odsId) next.odsId = 'Seleccione una ODS.';
+    const validServ = form.servicios.filter((s) => s.descripcion.trim());
+    if (validServ.length === 0 && form.repuestos.length === 0) {
+      next.items = 'Agregue al menos un servicio o un repuesto.';
+    }
+    if (Object.keys(next).length > 0) {
+      setErrors(next);
+      return;
+    }
+
+    const payload = {
+      ...form,
+      descuentoPorcentaje: Number(form.descuentoPorcentaje || 0),
+      impuestoPorcentaje: Number(form.impuestoPorcentaje || 0),
+      servicios: validServ.map((s) => ({
+        ...s,
+        cantidad: Number(s.cantidad || 1),
+        precioUnitario: Number(s.precioUnitario || 0),
+      })),
+      repuestos: form.repuestos
+        .filter((r) => r.productoId)
+        .map((r) => ({
+          ...r,
+          cantidad: Number(r.cantidad || 1),
+          precioUnitario: Number(r.precioUnitario || 0),
+        })),
+    };
+
+    if (editingId) {
+      updateCotizacion(editingId, payload);
+    } else {
+      addCotizacion(payload);
+    }
+    setFormOpen(false);
+  };
+
+  const formTotals = calcTotals(form);
+  const detailCot = useMemo(
+    () => cotizaciones.find((c) => c.id === detailCotId) || null,
+    [cotizaciones, detailCotId]
+  );
+
+  return (
+    <div className="page-container">
+      <div className="page-header">
+        <div>
+          <h2 className="page-title">Cotizaciones y Presupuestos</h2>
+          <p className="page-description">
+            Elaboración de presupuestos por ODS con reserva automática de repuestos al aprobar
+          </p>
+        </div>
+        <div className="page-actions">
+          <button type="button" className="btn btn-primary" onClick={openCreate}>
+            <Plus size={16} /> Nueva Cotización
+          </button>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="toolbar">
+          <div className="toolbar-filters">
+            <div className="search-input-wrap">
+              <Search size={15} />
+              <input
+                type="text"
+                className="form-control"
+                placeholder="Buscar por código COT, ODS, placa o cliente..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+
+            <select
+              className="form-control"
+              style={{ width: 'auto', minWidth: 200 }}
+              value={filterEstado}
+              onChange={(e) => setFilterEstado(e.target.value)}
+            >
+              <option value="Todos">Todos los estados</option>
+              {COTIZACION_STATES.map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
+            </select>
+          </div>
+          <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+            {filtered.length} cotización(es)
+          </span>
+        </div>
+
+        {filtered.length === 0 ? (
+          <EmptyState
+            icon={FileSpreadsheet}
+            title="No se encontraron cotizaciones"
+            description="Crea una nueva cotización vinculada a una Orden de Servicio."
+          />
+        ) : (
+          <div className="table-responsive">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Cotización</th>
+                  <th>ODS / Vehículo</th>
+                  <th>Cliente</th>
+                  <th>Detalle</th>
+                  <th>Total</th>
+                  <th>Estado</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((c) => {
+                  const odsObj = ods.find((o) => o.id === c.odsId);
+                  const cli = odsObj ? clientes.find((x) => x.id === odsObj.clienteId) : null;
+                  const veh = odsObj ? vehiculos.find((v) => v.id === odsObj.vehiculoId) : null;
+                  const totals = calcTotals(c);
+
+                  return (
+                    <tr key={c.id}>
+                      <td>
+                        <div style={{ fontWeight: 700, color: 'var(--electric-600)' }}>
+                          {c.codigo}
+                        </div>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                          {formatDate(c.fecha)}
+                        </div>
+                      </td>
+                      <td>
+                        <div style={{ fontWeight: 600 }}>{odsObj?.codigo || '—'}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                          {veh?.placa} • {veh ? `${veh.marca} ${veh.modelo}` : ''}
+                        </div>
+                      </td>
+                      <td>{getClienteNombre(cli)}</td>
+                      <td style={{ fontSize: 12.5 }}>
+                        {(c.servicios || []).length} servicio(s) / {(c.repuestos || []).length} repuesto(s)
+                      </td>
+                      <td>
+                        <strong>{formatCurrency(totals.total)}</strong>
+                      </td>
+                      <td>
+                        <Badge variant={COTIZACION_STATE_BADGE[c.estado]}>{c.estado}</Badge>
+                      </td>
+                      <td>
+                        <div className="table-actions">
+                          <button
+                            type="button"
+                            className="icon-btn primary"
+                            title="Ver detalle y aprobar/rechazar"
+                            onClick={() => setDetailCotId(c.id)}
+                          >
+                            <Eye size={16} />
+                          </button>
+                          {(c.estado === 'Borrador' || c.estado === 'Pendiente de aprobación') && (
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              title="Editar cotización"
+                              onClick={() => openEdit(c)}
+                            >
+                              <Edit2 size={15} />
+                            </button>
+                          )}
+                          {(c.estado === 'Borrador' || c.estado === 'Pendiente de aprobación') && (
+                            <button
+                              type="button"
+                              className="icon-btn success"
+                              title="Simular aprobación del cliente"
+                              onClick={() => aprobarCotizacion(c.id)}
+                            >
+                              <CheckCircle2 size={15} />
+                            </button>
+                          )}
+                          {c.estado !== 'Rechazada' && (
+                            <button
+                              type="button"
+                              className="icon-btn danger"
+                              title="Simular rechazo / anulación"
+                              onClick={() => rechazarCotizacion(c.id)}
+                            >
+                              <XCircle size={15} />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Create / Edit Quote Modal */}
+      <Modal
+        isOpen={formOpen}
+        onClose={() => setFormOpen(false)}
+        title={editingId ? 'Editar Cotización' : 'Nueva Cotización'}
+        subtitle="Incluye servicios de mano de obra y repuestos vinculados al inventario"
+        size="xl"
+        footer={
+          <>
+            <button type="button" className="btn btn-secondary" onClick={() => setFormOpen(false)}>
+              Cancelar
+            </button>
+            <button type="submit" form="cot-form" className="btn btn-primary">
+              {editingId ? 'Guardar cambios' : 'Crear cotización'}
+            </button>
+          </>
+        }
+      >
+        <form id="cot-form" onSubmit={handleSave} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {errors.items && <div className="alert-banner danger">{errors.items}</div>}
+
+          <div className="form-grid-3">
+            <div className="form-group">
+              <label className="form-label">
+                Orden de Servicio (ODS) <span className="required">*</span>
+              </label>
+              <select
+                className={`form-control ${errors.odsId ? 'has-error' : ''}`}
+                value={form.odsId}
+                onChange={(e) => setForm({ ...form, odsId: e.target.value })}
+              >
+                <option value="">-- Seleccione ODS --</option>
+                {ods.map((o) => {
+                  const veh = vehiculos.find((v) => v.id === o.vehiculoId);
+                  return (
+                    <option key={o.id} value={o.id}>
+                      {o.codigo} — {veh?.placa} ({o.estado})
+                    </option>
+                  );
+                })}
+              </select>
+              {errors.odsId && <span className="form-error">{errors.odsId}</span>}
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Descuento (%)</label>
+              <input
+                type="number"
+                min="0"
+                max="100"
+                className="form-control"
+                value={form.descuentoPorcentaje}
+                onChange={(e) => setForm({ ...form, descuentoPorcentaje: e.target.value })}
+              />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Impuesto configurable (%)</label>
+              <input
+                type="number"
+                min="0"
+                max="50"
+                className="form-control"
+                value={form.impuestoPorcentaje}
+                onChange={(e) => setForm({ ...form, impuestoPorcentaje: e.target.value })}
+              />
+            </div>
+          </div>
+
+          {/* Servicios */}
+          <div style={{ border: '1px solid var(--border-light)', borderRadius: 10, padding: 14 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+              <strong style={{ fontSize: 13.5 }}>Servicios / Mano de Obra</strong>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() =>
+                  setForm((p) => ({
+                    ...p,
+                    servicios: [
+                      ...p.servicios,
+                      { id: `s-${Date.now()}`, descripcion: '', cantidad: 1, precioUnitario: 0 },
+                    ],
+                  }))
+                }
+              >
+                <Plus size={14} /> Agregar servicio
+              </button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {form.servicios.map((srv, idx) => (
+                <div key={srv.id} style={{ display: 'grid', gridTemplateColumns: '1fr 90px 120px 34px', gap: 8, alignItems: 'center' }}>
+                  <input
+                    type="text"
+                    className="form-control"
+                    placeholder="Descripción del servicio..."
+                    value={srv.descripcion}
+                    onChange={(e) => {
+                      const next = [...form.servicios];
+                      next[idx].descripcion = e.target.value;
+                      setForm({ ...form, servicios: next });
+                    }}
+                  />
+                  <input
+                    type="number"
+                    min="1"
+                    className="form-control"
+                    placeholder="Cant."
+                    value={srv.cantidad}
+                    onChange={(e) => {
+                      const next = [...form.servicios];
+                      next[idx].cantidad = e.target.value;
+                      setForm({ ...form, servicios: next });
+                    }}
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    className="form-control"
+                    placeholder="Precio"
+                    value={srv.precioUnitario}
+                    onChange={(e) => {
+                      const next = [...form.servicios];
+                      next[idx].precioUnitario = e.target.value;
+                      setForm({ ...form, servicios: next });
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="icon-btn danger"
+                    onClick={() =>
+                      setForm((p) => ({
+                        ...p,
+                        servicios: p.servicios.filter((_, i) => i !== idx),
+                      }))
+                    }
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Repuestos */}
+          <div style={{ border: '1px solid var(--border-light)', borderRadius: 10, padding: 14 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+              <strong style={{ fontSize: 13.5 }}>Repuestos (del Inventario)</strong>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  const firstProd = productos[0];
+                  setForm((p) => ({
+                    ...p,
+                    repuestos: [
+                      ...p.repuestos,
+                      {
+                        id: `r-${Date.now()}`,
+                        productoId: firstProd?.id || '',
+                        cantidad: 1,
+                        precioUnitario: firstProd?.precio || 0,
+                      },
+                    ],
+                  }));
+                }}
+              >
+                <Plus size={14} /> Agregar repuesto
+              </button>
+            </div>
+            {form.repuestos.length === 0 ? (
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                Sin repuestos agregados en esta cotización.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {form.repuestos.map((rep, idx) => (
+                  <div key={rep.id} style={{ display: 'grid', gridTemplateColumns: '1fr 90px 120px 34px', gap: 8, alignItems: 'center' }}>
+                    <select
+                      className="form-control"
+                      value={rep.productoId}
+                      onChange={(e) => {
+                        const prod = productos.find((p) => p.id === e.target.value);
+                        const next = [...form.repuestos];
+                        next[idx].productoId = e.target.value;
+                        next[idx].precioUnitario = prod?.precio || 0;
+                        setForm({ ...form, repuestos: next });
+                      }}
+                    >
+                      {productos.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.codigo} — {p.nombre} (Disp: {p.stockFisico - p.stockReservado})
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="number"
+                      min="1"
+                      className="form-control"
+                      value={rep.cantidad}
+                      onChange={(e) => {
+                        const next = [...form.repuestos];
+                        next[idx].cantidad = e.target.value;
+                        setForm({ ...form, repuestos: next });
+                      }}
+                    />
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      className="form-control"
+                      value={rep.precioUnitario}
+                      onChange={(e) => {
+                        const next = [...form.repuestos];
+                        next[idx].precioUnitario = e.target.value;
+                        setForm({ ...form, repuestos: next });
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="icon-btn danger"
+                      onClick={() =>
+                        setForm((p) => ({
+                          ...p,
+                          repuestos: p.repuestos.filter((_, i) => i !== idx),
+                        }))
+                      }
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="form-grid">
+            <div className="form-group">
+              <label className="form-label">Estado inicial</label>
+              <select
+                className="form-control"
+                value={form.estado}
+                onChange={(e) => setForm({ ...form, estado: e.target.value })}
+              >
+                <option value="Borrador">Borrador</option>
+                <option value="Pendiente de aprobación">Pendiente de aprobación</option>
+              </select>
+            </div>
+            <div className="form-group">
+              <label className="form-label">Observaciones</label>
+              <input
+                type="text"
+                className="form-control"
+                value={form.observaciones}
+                onChange={(e) => setForm({ ...form, observaciones: e.target.value })}
+              />
+            </div>
+          </div>
+
+          {/* Summary Box */}
+          <div
+            style={{
+              background: 'var(--bg-subtle)',
+              border: '1px solid var(--border-light)',
+              borderRadius: 10,
+              padding: 14,
+              display: 'flex',
+              justifyContent: 'flex-end',
+            }}
+          >
+            <div style={{ width: 280, display: 'flex', flexDirection: 'column', gap: 5, fontSize: 13 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--text-muted)' }}>Subtotal:</span>
+                <span>{formatCurrency(formTotals.subtotal)}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--text-muted)' }}>Descuento ({form.descuentoPorcentaje || 0}%):</span>
+                <span>- {formatCurrency(formTotals.descuento)}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--text-muted)' }}>Impuesto ({form.impuestoPorcentaje || 0}%):</span>
+                <span>{formatCurrency(formTotals.impuesto)}</span>
+              </div>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  borderTop: '1px solid var(--border-medium)',
+                  paddingTop: 6,
+                  marginTop: 4,
+                  fontSize: 15,
+                  fontWeight: 800,
+                }}
+              >
+                <span>Total estimado:</span>
+                <span style={{ color: 'var(--electric-600)' }}>{formatCurrency(formTotals.total)}</span>
+              </div>
+            </div>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Detail & Approval Simulation Modal */}
+      <Modal
+        isOpen={Boolean(detailCot)}
+        onClose={() => setDetailCotId(null)}
+        title={detailCot ? `Detalle de Cotización ${detailCot.codigo}` : ''}
+        subtitle={detailCot ? `Fecha: ${formatDate(detailCot.fecha)}` : ''}
+        size="lg"
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', flexWrap: 'wrap', gap: 8 }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {detailCot &&
+                (detailCot.estado === 'Borrador' ||
+                  detailCot.estado === 'Pendiente de aprobación') && (
+                  <button
+                    type="button"
+                    className="btn btn-success"
+                    onClick={() => aprobarCotizacion(detailCot.id)}
+                  >
+                    <CheckCircle2 size={15} /> Simular Aprobación del Cliente
+                  </button>
+                )}
+              {detailCot && detailCot.estado !== 'Rechazada' && (
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  onClick={() => rechazarCotizacion(detailCot.id)}
+                >
+                  <XCircle size={15} /> {detailCot.estado === 'Aprobada' ? 'Anular y Liberar Reserva' : 'Simular Rechazo'}
+                </button>
+              )}
+            </div>
+            <button type="button" className="btn btn-secondary" onClick={() => setDetailCotId(null)}>
+              Cerrar
+            </button>
+          </div>
+        }
+      >
+        {detailCot && (() => {
+          const odsObj = ods.find((o) => o.id === detailCot.odsId);
+          const cli = odsObj ? clientes.find((x) => x.id === odsObj.clienteId) : null;
+          const veh = odsObj ? vehiculos.find((v) => v.id === odsObj.vehiculoId) : null;
+          const totals = calcTotals(detailCot);
+
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div className="alert-banner info">
+                <div>
+                  <strong>Regla de Inventario:</strong> Al aprobar una cotización que incluye repuestos, el sistema reserva automáticamente las unidades en almacén (aumentando <em>Stock Reservado</em> sin descontar todavía <em>Stock Físico</em>). Si se anula/rechaza antes de entregar, la reserva se libera.
+                </div>
+              </div>
+
+              <div className="detail-grid">
+                <div className="detail-item">
+                  <div className="detail-item-label">Orden de Servicio</div>
+                  <div className="detail-item-value">
+                    {odsObj?.codigo} — {veh?.placa} ({veh?.marca} {veh?.modelo})
+                  </div>
+                </div>
+                <div className="detail-item">
+                  <div className="detail-item-label">Cliente / Estado</div>
+                  <div className="detail-item-value" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span>{getClienteNombre(cli)}</span>
+                    <Badge variant={COTIZACION_STATE_BADGE[detailCot.estado]}>
+                      {detailCot.estado}
+                    </Badge>
+                  </div>
+                </div>
+              </div>
+
+              <div className="table-responsive" style={{ border: '1px solid var(--border-light)', borderRadius: 8 }}>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Tipo</th>
+                      <th>Descripción</th>
+                      <th>Cant.</th>
+                      <th>P. Unitario</th>
+                      <th>Importe</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(detailCot.servicios || []).map((s) => (
+                      <tr key={s.id}>
+                        <td><Badge variant="badge-blue">Servicio</Badge></td>
+                        <td>{s.descripcion}</td>
+                        <td>{s.cantidad}</td>
+                        <td>{formatCurrency(s.precioUnitario)}</td>
+                        <td><strong>{formatCurrency(s.cantidad * s.precioUnitario)}</strong></td>
+                      </tr>
+                    ))}
+                    {(detailCot.repuestos || []).map((r) => {
+                      const prod = productos.find((p) => p.id === r.productoId);
+                      return (
+                        <tr key={r.id}>
+                          <td><Badge variant="badge-orange">Repuesto</Badge></td>
+                          <td>{prod ? `${prod.codigo} — ${prod.nombre}` : r.productoId}</td>
+                          <td>{r.cantidad}</td>
+                          <td>{formatCurrency(r.precioUnitario)}</td>
+                          <td><strong>{formatCurrency(r.cantidad * r.precioUnitario)}</strong></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 12 }}>
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted)', maxWidth: 380 }}>
+                  <strong>Observaciones:</strong> {detailCot.observaciones || 'Ninguna'}
+                </div>
+                <div style={{ width: 260, display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span>Subtotal:</span>
+                    <span>{formatCurrency(totals.subtotal)}</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span>Descuento ({detailCot.descuentoPorcentaje}%):</span>
+                    <span>- {formatCurrency(totals.descuento)}</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span>Impuesto ({detailCot.impuestoPorcentaje}%):</span>
+                    <span>{formatCurrency(totals.impuesto)}</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: 15.5, borderTop: '1px solid var(--border-medium)', paddingTop: 6 }}>
+                    <span>Total:</span>
+                    <span style={{ color: 'var(--electric-600)' }}>{formatCurrency(totals.total)}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+      </Modal>
+    </div>
+  );
+}
