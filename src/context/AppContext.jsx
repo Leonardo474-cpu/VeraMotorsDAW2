@@ -261,7 +261,15 @@ export function AppProvider({ children }) {
         notify(`Ya existe un vehículo registrado con la placa ${placaNorm}.`, 'error');
         return null;
       }
-      const nuevo = { ...data, placa: placaNorm, id: makeId('veh') };
+      const vinNorm = (data.vin || '').trim().toUpperCase();
+      if (
+        vinNorm &&
+        state.vehiculos.some((v) => (v.vin || '').trim().toUpperCase() === vinNorm)
+      ) {
+        notify(`Ya existe un vehículo registrado con el VIN / Chasis ${vinNorm}.`, 'error');
+        return null;
+      }
+      const nuevo = { ...data, placa: placaNorm, vin: vinNorm, id: makeId('veh') };
       dispatch({ type: 'ADD_VEHICULO', payload: nuevo });
       pushActividad('Vehículo', `Vehículo ${data.marca} ${data.modelo} (${placaNorm}) registrado`);
       notify('Vehículo registrado correctamente.');

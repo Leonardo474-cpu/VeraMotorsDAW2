@@ -95,8 +95,17 @@ export function VehiculosPage() {
 
   const validate = () => {
     const next = {};
+    const placaRegex = /^[A-Z0-9]{3}-[A-Z0-9]{3}$/;
+    const placa = form.placa.trim().toUpperCase();
+    const vin = form.vin.trim().toUpperCase();
+    const vinRegex = /^[A-HJ-NPR-Z0-9]{17}$/;
+
     if (!form.clienteId) next.clienteId = 'Seleccione un cliente propietario existente.';
-    if (!form.placa.trim()) next.placa = 'Ingrese la placa del vehículo.';
+    if (!placa) {
+      next.placa = 'Ingrese la placa del vehículo.';
+    } else if (!placaRegex.test(placa)) {
+      next.placa = 'Formato inválido. Utilice el formato ABC-123.';
+    }
     if (!form.marca.trim()) next.marca = 'Ingrese la marca.';
     if (!form.modelo.trim()) next.modelo = 'Ingrese el modelo.';
     if (!form.año || Number(form.año) < 1970 || Number(form.año) > 2030) {
@@ -104,6 +113,9 @@ export function VehiculosPage() {
     }
     if (form.kilometraje === '' || Number(form.kilometraje) < 0) {
       next.kilometraje = 'Ingrese un kilometraje válido.';
+    }
+    if (vin && !vinRegex.test(vin)) {
+      next.vin = 'El VIN debe tener exactamente 17 caracteres alfanuméricos. No se permiten las letras I, O y Q.';
     }
     setErrors(next);
     return Object.keys(next).length === 0;
@@ -357,7 +369,19 @@ export function VehiculosPage() {
                   className={`form-control ${errors.placa ? 'has-error' : ''}`}
                   placeholder="ABC-123"
                   value={form.placa}
-                  onChange={(e) => setForm({ ...form, placa: e.target.value.toUpperCase() })}
+                  maxLength={7}
+                  onChange={(e) => {
+                    const caracteres = e.target.value
+                      .toUpperCase()
+                      .replace(/[^A-Z0-9]/g, '')
+                      .slice(0, 6);
+
+                    const placa = caracteres.length > 3
+                      ? `${caracteres.slice(0, 3)}-${caracteres.slice(3)}`
+                      : caracteres;
+
+                    setForm({ ...form, placa });
+                  }}
                 />
                 {errors.placa && <span className="form-error">{errors.placa}</span>}
               </div>
@@ -432,11 +456,24 @@ export function VehiculosPage() {
                 <label className="form-label">Número VIN / Chasis</label>
                 <input
                   type="text"
-                  className="form-control"
-                  placeholder="17 caracteres alfanuméricos"
+                  className={`form-control ${errors.vin ? 'has-error' : ''}`}
+                  placeholder="Ejemplo: 1HGCM82633A123456"
                   value={form.vin}
-                  onChange={(e) => setForm({ ...form, vin: e.target.value.toUpperCase() })}
+                  maxLength={17}
+                  onChange={(e) => {
+                    const vin = e.target.value
+                      .toUpperCase()
+                      .replace(/[^A-Z0-9]/g, '')
+                      .replace(/[IOQ]/g, '')
+                      .slice(0, 17);
+
+                    setForm({ ...form, vin });
+                  }}
                 />
+                {errors.vin && <span className="form-error">{errors.vin}</span>}
+                <span className="form-help">
+                  Ingrese 17 caracteres. No se permiten las letras I, O y Q.
+                </span>
               </div>
             </div>
           </div>

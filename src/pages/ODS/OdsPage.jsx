@@ -506,6 +506,11 @@ export function OdsPage() {
                   className="form-control"
                   placeholder="Inventario de pertenencias, golpes previos, comentarios del cliente..."
                   value={form.observaciones}
+                  style={{
+                    resize: 'none',
+                    width: '100%',
+                    boxSizing: 'border-box',
+                  }}
                   onChange={(e) => setForm({ ...form, observaciones: e.target.value })}
                 />
               </div>

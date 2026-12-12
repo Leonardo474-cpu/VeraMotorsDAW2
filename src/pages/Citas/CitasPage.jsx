@@ -1,5 +1,7 @@
+
 import { useMemo, useState } from 'react';
 import {
+  AlertCircle,
   Calendar,
   CalendarClock,
   Edit2,
@@ -7,6 +9,7 @@ import {
   Plus,
   Search,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { CITA_STATE_BADGE, CITA_STATES } from '../../utils/constants';
@@ -29,6 +32,13 @@ const emptyForm = {
   estado: 'Pendiente',
 };
 
+const TRANSICIONES_CITA = {
+  Pendiente: ['Confirmada', 'Completada', 'Cancelada'],
+  Confirmada: ['Completada', 'Cancelada'],
+  Completada: [],
+  Cancelada: [],
+};
+
 export function CitasPage() {
   const {
     citas,
@@ -48,6 +58,8 @@ export function CitasPage() {
   const [form, setForm] = useState(emptyForm);
   const [errors, setErrors] = useState({});
 
+  const [confirmacionEstado, setConfirmacionEstado] = useState(null);
+
   const clientVehiculos = useMemo(
     () => vehiculos.filter((v) => v.clienteId === form.clienteId),
     [vehiculos, form.clienteId]
@@ -55,42 +67,52 @@ export function CitasPage() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
+
     return [...citas]
       .filter((c) => {
         if (filterEstado !== 'Todos' && c.estado !== filterEstado) return false;
         if (!q) return true;
+
         const cli = clientes.find((x) => x.id === c.clienteId);
         const veh = vehiculos.find((v) => v.id === c.vehiculoId);
+
         return (
           getClienteNombre(cli).toLowerCase().includes(q) ||
           (veh?.placa || '').toLowerCase().includes(q) ||
           c.motivo.toLowerCase().includes(q)
         );
       })
-      .sort((a, b) => `${b.fecha}${b.hora}`.localeCompare(`${a.fecha}${a.hora}`));
+      .sort((a, b) =>
+        `${b.fecha}${b.hora}`.localeCompare(`${a.fecha}${a.hora}`)
+      );
   }, [citas, clientes, vehiculos, search, filterEstado]);
 
-  // Group citas by date for simple calendar view
   const groupedByDate = useMemo(() => {
     const map = {};
+
     [...filtered]
-      .sort((a, b) => `${a.fecha}${a.hora}`.localeCompare(`${b.fecha}${b.hora}`))
+      .sort((a, b) =>
+        `${a.fecha}${a.hora}`.localeCompare(`${b.fecha}${b.hora}`)
+      )
       .forEach((c) => {
         if (!map[c.fecha]) map[c.fecha] = [];
         map[c.fecha].push(c);
       });
+
     return Object.entries(map).sort(([d1], [d2]) => d1.localeCompare(d2));
   }, [filtered]);
 
   const openCreate = () => {
     const firstCli = clientes[0]?.id || '';
     const firstVeh = vehiculos.find((v) => v.clienteId === firstCli)?.id || '';
+
     setEditingId(null);
     setForm({
       ...emptyForm,
       clienteId: firstCli,
       vehiculoId: firstVeh,
       fecha: getTodayISO(),
+      estado: 'Pendiente',
     });
     setErrors({});
     setFormOpen(true);
@@ -113,26 +135,103 @@ export function CitasPage() {
 
   const handleClienteChange = (clienteId) => {
     const firstVeh = vehiculos.find((v) => v.clienteId === clienteId)?.id || '';
-    setForm((prev) => ({ ...prev, clienteId, vehiculoId: firstVeh }));
+
+    setForm((prev) => ({
+      ...prev,
+      clienteId,
+      vehiculoId: firstVeh,
+    }));
+  };
+
+  const handleEstadoChange = (cita, nuevoEstado) => {
+    const estadosPermitidos = TRANSICIONES_CITA[cita.estado] || [];
+
+    if (!estadosPermitidos.includes(nuevoEstado)) return;
+
+    setConfirmacionEstado({
+      cita,
+      nuevoEstado,
+      origen: 'tabla',
+    });
+  };
+
+  const handleFormEstadoChange = (nuevoEstado) => {
+    if (!editingId) return;
+
+    const citaOriginal = citas.find((c) => c.id === editingId);
+
+    if (!citaOriginal) return;
+
+    const estadosPermitidos = TRANSICIONES_CITA[citaOriginal.estado] || [];
+
+    if (!estadosPermitidos.includes(nuevoEstado)) return;
+
+    setConfirmacionEstado({
+      cita: citaOriginal,
+      nuevoEstado,
+      origen: 'formulario',
+    });
+  };
+
+  const confirmarCambioEstado = () => {
+    if (!confirmacionEstado) return;
+
+    const { cita, nuevoEstado, origen } = confirmacionEstado;
+
+    if (origen === 'tabla') {
+      updateCita(cita.id, { estado: nuevoEstado });
+    } else {
+      setForm((prev) => ({
+        ...prev,
+        estado: nuevoEstado,
+      }));
+    }
+
+    setConfirmacionEstado(null);
+  };
+
+  const cancelarCambioEstado = () => {
+    setConfirmacionEstado(null);
   };
 
   const validate = () => {
     const next = {};
+
     if (!form.clienteId) next.clienteId = 'Seleccione un cliente.';
     if (!form.vehiculoId) next.vehiculoId = 'Seleccione un vehículo del cliente.';
     if (!form.fecha) next.fecha = 'Ingrese la fecha.';
     if (!form.hora) next.hora = 'Ingrese la hora.';
     if (!form.motivo.trim()) next.motivo = 'Ingrese el motivo de la cita.';
+
+    if (!form.estado || !CITA_STATES.includes(form.estado)) {
+      next.estado = 'Seleccione un estado válido para la cita.';
+    }
+
+    if (editingId) {
+      const citaOriginal = citas.find((c) => c.id === editingId);
+
+      if (citaOriginal && form.estado !== citaOriginal.estado) {
+        const estadosPermitidos =
+          TRANSICIONES_CITA[citaOriginal.estado] || [];
+
+        if (!estadosPermitidos.includes(form.estado)) {
+          next.estado = 'No está permitido realizar esta transición de estado.';
+        }
+      }
+    }
+
     setErrors(next);
     return Object.keys(next).length === 0;
   };
 
   const handleSave = (e) => {
     e.preventDefault();
+
     if (!validate()) return;
 
     const payload = {
       ...form,
+      estado: editingId ? form.estado : 'Pendiente',
       motivo: form.motivo.trim(),
       observaciones: form.observaciones.trim(),
     };
@@ -142,8 +241,17 @@ export function CitasPage() {
     } else {
       addCita(payload);
     }
+
     setFormOpen(false);
   };
+
+  const citaConfirmacion = confirmacionEstado?.cita;
+  const clienteConfirmacion = clientes.find(
+    (c) => c.id === citaConfirmacion?.clienteId
+  );
+  const vehiculoConfirmacion = vehiculos.find(
+    (v) => v.id === citaConfirmacion?.vehiculoId
+  );
 
   return (
     <div className="page-container">
@@ -154,6 +262,7 @@ export function CitasPage() {
             Agenda de recepción y atención programada por cliente y vehículo
           </p>
         </div>
+
         <div className="page-actions">
           <div className="tabs-bar">
             <button
@@ -163,6 +272,7 @@ export function CitasPage() {
             >
               <List size={14} /> Tabla
             </button>
+
             <button
               type="button"
               className={`tab-btn ${viewMode === 'calendario' ? 'active' : ''}`}
@@ -206,6 +316,7 @@ export function CitasPage() {
               ))}
             </select>
           </div>
+
           <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
             {filtered.length} cita(s)
           </span>
@@ -230,50 +341,96 @@ export function CitasPage() {
                   <th>Acciones</th>
                 </tr>
               </thead>
+
               <tbody>
                 {filtered.map((c) => {
                   const cli = clientes.find((x) => x.id === c.clienteId);
                   const veh = vehiculos.find((v) => v.id === c.vehiculoId);
+                  const estadosPermitidos = TRANSICIONES_CITA[c.estado] || [];
+
                   return (
                     <tr key={c.id}>
                       <td>
-                        <div style={{ fontWeight: 700 }}>{formatDate(c.fecha)}</div>
-                        <div style={{ fontSize: 12, color: 'var(--electric-600)', fontWeight: 600 }}>
+                        <div style={{ fontWeight: 700 }}>
+                          {formatDate(c.fecha)}
+                        </div>
+                        <div
+                          style={{
+                            fontSize: 12,
+                            color: 'var(--electric-600)',
+                            fontWeight: 600,
+                          }}
+                        >
                           {c.hora} hrs
                         </div>
                       </td>
+
                       <td>
-                        <div style={{ fontWeight: 600 }}>{getClienteNombre(cli)}</div>
-                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{cli?.telefono}</div>
+                        <div style={{ fontWeight: 600 }}>
+                          {getClienteNombre(cli)}
+                        </div>
+                        <div
+                          style={{
+                            fontSize: 11.5,
+                            color: 'var(--text-muted)',
+                          }}
+                        >
+                          {cli?.telefono}
+                        </div>
                       </td>
+
                       <td>
-                        <div style={{ fontWeight: 600 }}>{veh?.placa || '—'}</div>
-                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                        <div style={{ fontWeight: 600 }}>
+                          {veh?.placa || '—'}
+                        </div>
+                        <div
+                          style={{
+                            fontSize: 11.5,
+                            color: 'var(--text-muted)',
+                          }}
+                        >
                           {veh ? `${veh.marca} ${veh.modelo}` : ''}
                         </div>
                       </td>
+
                       <td style={{ maxWidth: 300 }}>
                         <div style={{ fontWeight: 500 }}>{c.motivo}</div>
                         {c.observaciones && (
-                          <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                          <div
+                            style={{
+                              fontSize: 11.5,
+                              color: 'var(--text-muted)',
+                            }}
+                          >
                             {c.observaciones}
                           </div>
                         )}
                       </td>
+
                       <td>
                         <select
                           className="form-control"
-                          style={{ width: 'auto', padding: '4px 8px', fontSize: 12 }}
+                          style={{
+                            width: 'auto',
+                            padding: '4px 8px',
+                            fontSize: 12,
+                          }}
                           value={c.estado}
-                          onChange={(e) => updateCita(c.id, { estado: e.target.value })}
+                          disabled={estadosPermitidos.length === 0}
+                          onChange={(e) =>
+                            handleEstadoChange(c, e.target.value)
+                          }
                         >
-                          {CITA_STATES.map((st) => (
+                          <option value={c.estado}>{c.estado}</option>
+
+                          {estadosPermitidos.map((st) => (
                             <option key={st} value={st}>
                               {st}
                             </option>
                           ))}
                         </select>
                       </td>
+
                       <td>
                         <div className="table-actions">
                           <button
@@ -284,6 +441,7 @@ export function CitasPage() {
                           >
                             <Edit2 size={15} />
                           </button>
+
                           <button
                             type="button"
                             className="icon-btn danger"
@@ -322,7 +480,10 @@ export function CitasPage() {
                   <div
                     style={{
                       padding: '10px 14px',
-                      background: fecha === getTodayISO() ? 'var(--electric-500)' : '#0f1e36',
+                      background:
+                        fecha === getTodayISO()
+                          ? 'var(--electric-500)'
+                          : '#0f1e36',
                       color: '#ffffff',
                       display: 'flex',
                       alignItems: 'center',
@@ -336,10 +497,19 @@ export function CitasPage() {
                     </span>
                     <span>{items.length} cita(s)</span>
                   </div>
-                  <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+
+                  <div
+                    style={{
+                      padding: 12,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 10,
+                    }}
+                  >
                     {items.map((c) => {
                       const cli = clientes.find((x) => x.id === c.clienteId);
                       const veh = vehiculos.find((v) => v.id === c.vehiculoId);
+
                       return (
                         <div
                           key={c.id}
@@ -358,15 +528,30 @@ export function CitasPage() {
                               marginBottom: 4,
                             }}
                           >
-                            <strong style={{ fontSize: 13, color: 'var(--electric-600)' }}>
+                            <strong
+                              style={{
+                                fontSize: 13,
+                                color: 'var(--electric-600)',
+                              }}
+                            >
                               {c.hora} hrs • {veh?.placa}
                             </strong>
-                            <Badge variant={CITA_STATE_BADGE[c.estado]}>{c.estado}</Badge>
+                            <Badge variant={CITA_STATE_BADGE[c.estado]}>
+                              {c.estado}
+                            </Badge>
                           </div>
+
                           <div style={{ fontSize: 12.5, fontWeight: 600 }}>
                             {getClienteNombre(cli)}
                           </div>
-                          <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+
+                          <div
+                            style={{
+                              fontSize: 12,
+                              color: 'var(--text-secondary)',
+                              marginTop: 2,
+                            }}
+                          >
                             {c.motivo}
                           </div>
                         </div>
@@ -380,7 +565,6 @@ export function CitasPage() {
         )}
       </div>
 
-      {/* Create / Edit Modal */}
       <Modal
         isOpen={formOpen}
         onClose={() => setFormOpen(false)}
@@ -389,10 +573,19 @@ export function CitasPage() {
         size="md"
         footer={
           <>
-            <button type="button" className="btn btn-secondary" onClick={() => setFormOpen(false)}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setFormOpen(false)}
+            >
               Cancelar
             </button>
-            <button type="submit" form="cita-form" className="btn btn-primary">
+
+            <button
+              type="submit"
+              form="cita-form"
+              className="btn btn-primary"
+            >
               {editingId ? 'Guardar cambios' : 'Registrar cita'}
             </button>
           </>
@@ -404,6 +597,7 @@ export function CitasPage() {
               <label className="form-label">
                 Cliente <span className="required">*</span>
               </label>
+
               <select
                 className={`form-control ${errors.clienteId ? 'has-error' : ''}`}
                 value={form.clienteId}
@@ -416,21 +610,29 @@ export function CitasPage() {
                   </option>
                 ))}
               </select>
-              {errors.clienteId && <span className="form-error">{errors.clienteId}</span>}
+
+              {errors.clienteId && (
+                <span className="form-error">{errors.clienteId}</span>
+              )}
             </div>
 
             <div className="form-group">
               <label className="form-label">
                 Vehículo del cliente <span className="required">*</span>
               </label>
+
               <select
                 className={`form-control ${errors.vehiculoId ? 'has-error' : ''}`}
                 value={form.vehiculoId}
-                onChange={(e) => setForm({ ...form, vehiculoId: e.target.value })}
+                onChange={(e) =>
+                  setForm({ ...form, vehiculoId: e.target.value })
+                }
                 disabled={clientVehiculos.length === 0}
               >
                 {clientVehiculos.length === 0 ? (
-                  <option value="">El cliente no tiene vehículos registrados</option>
+                  <option value="">
+                    El cliente no tiene vehículos registrados
+                  </option>
                 ) : (
                   clientVehiculos.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -439,77 +641,277 @@ export function CitasPage() {
                   ))
                 )}
               </select>
-              {errors.vehiculoId && <span className="form-error">{errors.vehiculoId}</span>}
+
+              {errors.vehiculoId && (
+                <span className="form-error">{errors.vehiculoId}</span>
+              )}
             </div>
 
             <div className="form-group">
               <label className="form-label">
                 Fecha <span className="required">*</span>
               </label>
+
               <input
                 type="date"
                 className={`form-control ${errors.fecha ? 'has-error' : ''}`}
                 value={form.fecha}
-                onChange={(e) => setForm({ ...form, fecha: e.target.value })}
+                onChange={(e) =>
+                  setForm({ ...form, fecha: e.target.value })
+                }
               />
-              {errors.fecha && <span className="form-error">{errors.fecha}</span>}
+
+              {errors.fecha && (
+                <span className="form-error">{errors.fecha}</span>
+              )}
             </div>
 
             <div className="form-group">
               <label className="form-label">
                 Hora <span className="required">*</span>
               </label>
+
               <input
                 type="time"
                 className={`form-control ${errors.hora ? 'has-error' : ''}`}
                 value={form.hora}
-                onChange={(e) => setForm({ ...form, hora: e.target.value })}
+                onChange={(e) =>
+                  setForm({ ...form, hora: e.target.value })
+                }
               />
-              {errors.hora && <span className="form-error">{errors.hora}</span>}
+
+              {errors.hora && (
+                <span className="form-error">{errors.hora}</span>
+              )}
             </div>
 
             <div className="form-group">
               <label className="form-label">Estado</label>
-              <select
-                className="form-control"
-                value={form.estado}
-                onChange={(e) => setForm({ ...form, estado: e.target.value })}
-              >
-                {CITA_STATES.map((st) => (
-                  <option key={st} value={st}>
-                    {st}
-                  </option>
-                ))}
-              </select>
+
+              {editingId ? (
+                <select
+                  className={`form-control ${errors.estado ? 'has-error' : ''}`}
+                  value={form.estado}
+                  disabled={
+                    (TRANSICIONES_CITA[
+                      citas.find((c) => c.id === editingId)?.estado
+                    ] || []).length === 0
+                  }
+                  onChange={(e) => handleFormEstadoChange(e.target.value)}
+                >
+                  <option value={form.estado}>{form.estado}</option>
+
+                  {(TRANSICIONES_CITA[
+                    citas.find((c) => c.id === editingId)?.estado
+                  ] || [])
+                    .filter((st) => st !== form.estado)
+                    .map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                </select>
+              ) : (
+                <input
+                  type="text"
+                  className="form-control"
+                  value="Pendiente"
+                  disabled
+                />
+              )}
+
+              {errors.estado && (
+                <span className="form-error">{errors.estado}</span>
+              )}
             </div>
 
             <div className="form-group full">
               <label className="form-label">
                 Motivo de la cita <span className="required">*</span>
               </label>
+
               <input
                 type="text"
                 className={`form-control ${errors.motivo ? 'has-error' : ''}`}
                 placeholder="Ej. Mantenimiento preventivo 30,000 km"
                 value={form.motivo}
-                onChange={(e) => setForm({ ...form, motivo: e.target.value })}
+                onChange={(e) =>
+                  setForm({ ...form, motivo: e.target.value })
+                }
               />
-              {errors.motivo && <span className="form-error">{errors.motivo}</span>}
+
+              {errors.motivo && (
+                <span className="form-error">{errors.motivo}</span>
+              )}
             </div>
 
             <div className="form-group full">
               <label className="form-label">Observaciones</label>
+
               <textarea
                 rows={3}
                 className="form-control"
                 placeholder="Comentarios adicionales del cliente..."
                 value={form.observaciones}
-                onChange={(e) => setForm({ ...form, observaciones: e.target.value })}
+                style={{
+                  resize: 'none',
+                  width: '100%',
+                  boxSizing: 'border-box',
+                }}
+                onChange={(e) =>
+                  setForm({ ...form, observaciones: e.target.value })
+                }
               />
             </div>
           </div>
         </form>
       </Modal>
+
+      {confirmacionEstado && (
+        <Modal
+          isOpen={true}
+          onClose={cancelarCambioEstado}
+          title="Confirmar cambio de estado"
+          subtitle="Verifica los detalles antes de continuar."
+          size="md"
+          footer={
+            <>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={cancelarCambioEstado}
+              >
+                Cancelar
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={confirmarCambioEstado}
+              >
+                Confirmar cambio
+              </button>
+            </>
+          }
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 12,
+                padding: 14,
+                borderRadius: 10,
+                background: 'var(--bg-subtle)',
+              }}
+            >
+              <AlertCircle size={25} color="var(--electric-600)" />
+
+              <div>
+                <strong style={{ fontSize: 13 }}>
+                  ¿Estás seguro de realizar este cambio?
+                </strong>
+
+                <p
+                  style={{
+                    margin: '4px 0 0',
+                    fontSize: 12,
+                    color: 'var(--text-muted)',
+                  }}
+                >
+                  Esta acción actualizará el estado de la cita.
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <h4 style={{ margin: '0 0 12px', fontSize: 13 }}>
+                Detalles de la cita
+              </h4>
+
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: 14,
+                }}
+              >
+                <div>
+                  <span className="form-label">Cliente</span>
+                  <strong style={{ display: 'block', fontSize: 13 }}>
+                    {getClienteNombre(clienteConfirmacion)}
+                  </strong>
+                </div>
+
+                <div>
+                  <span className="form-label">Vehículo</span>
+                  <strong style={{ display: 'block', fontSize: 13 }}>
+                    {vehiculoConfirmacion
+                      ? `${vehiculoConfirmacion.marca} ${vehiculoConfirmacion.modelo}`
+                      : 'No registrado'}
+                  </strong>
+                </div>
+
+                <div>
+                  <span className="form-label">Placa</span>
+                  <strong style={{ display: 'block', fontSize: 13 }}>
+                    {vehiculoConfirmacion?.placa || 'No registrada'}
+                  </strong>
+                </div>
+
+                <div>
+                  <span className="form-label">Fecha y hora</span>
+                  <strong style={{ display: 'block', fontSize: 13 }}>
+                    {formatDate(citaConfirmacion.fecha)} - {citaConfirmacion.hora}
+                  </strong>
+                </div>
+
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <span className="form-label">Motivo</span>
+                  <strong style={{ display: 'block', fontSize: 13 }}>
+                    {citaConfirmacion.motivo}
+                  </strong>
+                </div>
+
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <span className="form-label">Observaciones</span>
+                  <span style={{ display: 'block', fontSize: 13 }}>
+                    {citaConfirmacion.observaciones || 'Sin observaciones'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                padding: 14,
+                border: '1px solid var(--border-light)',
+                borderRadius: 10,
+              }}
+            >
+              <div>
+                <span className="form-label">Estado actual</span>
+                <Badge variant={CITA_STATE_BADGE[citaConfirmacion.estado]}>
+                  {citaConfirmacion.estado}
+                </Badge>
+              </div>
+
+              <div style={{ textAlign: 'right' }}>
+                <span className="form-label">Nuevo estado</span>
+                <Badge
+                  variant={CITA_STATE_BADGE[confirmacionEstado.nuevoEstado]}
+                >
+                  {confirmacionEstado.nuevoEstado}
+                </Badge>
+              </div>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

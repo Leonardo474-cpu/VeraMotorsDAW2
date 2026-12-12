@@ -97,30 +97,64 @@ export function ClientesPage() {
     setFormOpen(true);
   };
 
-  const validate = () => {
-    const next = {};
-    if (!form.numeroDocumento.trim()) {
-      next.numeroDocumento = 'Ingrese el número de documento.';
-    } else if (form.tipoDocumento === 'DNI' && !/^\d{8}$/.test(form.numeroDocumento.trim())) {
-      next.numeroDocumento = 'El DNI debe tener 8 dígitos.';
-    } else if (form.tipoDocumento === 'RUC' && !/^\d{11}$/.test(form.numeroDocumento.trim())) {
-      next.numeroDocumento = 'El RUC debe tener 11 dígitos.';
+  
+const validate = () => {
+  const next = {};
+
+  // Validar número de documento
+  if (!form.numeroDocumento.trim()) {
+    next.numeroDocumento = 'Ingrese el número de documento.';
+  } else if (
+    form.tipoDocumento === 'DNI' &&
+    !/^\d{8}$/.test(form.numeroDocumento.trim())
+  ) {
+    next.numeroDocumento = 'El DNI debe tener 8 dígitos.';
+  } else if (
+    form.tipoDocumento === 'RUC' &&
+    !/^\d{11}$/.test(form.numeroDocumento.trim())
+  ) {
+    next.numeroDocumento = 'El RUC debe tener 11 dígitos.';
+  }
+
+  // Validar nombres y apellidos
+  const textoRegex = /^[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s'-]+$/;
+
+  if (form.tipoPersona === 'Persona natural') {
+    if (!form.nombres.trim()) {
+      next.nombres = 'Ingrese los nombres.';
+    } else if (!textoRegex.test(form.nombres.trim())) {
+      next.nombres = 'Los nombres no deben contener números ni caracteres especiales.';
     }
 
-    if (form.tipoPersona === 'Persona natural') {
-      if (!form.nombres.trim()) next.nombres = 'Ingrese los nombres.';
-      if (!form.apellidos.trim()) next.apellidos = 'Ingrese los apellidos.';
-    } else {
-      if (!form.razonSocial.trim()) next.razonSocial = 'Ingrese la razón social.';
+    if (!form.apellidos.trim()) {
+      next.apellidos = 'Ingrese los apellidos.';
+    } else if (!textoRegex.test(form.apellidos.trim())) {
+      next.apellidos = 'Los apellidos no deben contener números ni caracteres especiales.';
     }
+  } else {
+    if (!form.razonSocial.trim()) {
+      next.razonSocial = 'Ingrese la razón social.';
+    }
+  }
 
-    if (!form.telefono.trim()) next.telefono = 'Ingrese un teléfono de contacto.';
-    if (form.correo.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.correo.trim())) {
-      next.correo = 'Correo electrónico inválido.';
-    }
-    setErrors(next);
-    return Object.keys(next).length === 0;
-  };
+  // Validar teléfono
+  if (!form.telefono.trim()) {
+    next.telefono = 'Ingrese un teléfono de contacto.';
+  } else if (!/^\d{9}$/.test(form.telefono.trim())) {
+    next.telefono = 'El teléfono debe contener exactamente 9 dígitos.';
+  }
+
+  // Validar correo electrónico
+  const correoRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+
+  if (form.correo.trim() && !correoRegex.test(form.correo.trim())) {
+    next.correo = 'Ingrese un correo válido. No se permiten caracteres especiales no válidos.';
+  }
+
+  setErrors(next);
+  return Object.keys(next).length === 0;
+};
+
 
   const handleSave = (e) => {
     e.preventDefault();
@@ -159,6 +193,8 @@ export function ClientesPage() {
   const detailOds = detailCliente
     ? ods.filter((o) => o.clienteId === detailCliente.id)
     : [];
+
+  
 
   return (
     <div className="page-container">
@@ -428,6 +464,7 @@ export function ClientesPage() {
                   className={`form-control ${errors.numeroDocumento ? 'has-error' : ''}`}
                   placeholder={form.tipoDocumento === 'RUC' ? '11 dígitos' : 'Número de documento'}
                   value={form.numeroDocumento}
+                  maxLength={form.tipoDocumento === 'RUC' ? 11 : 8}
                   onChange={(e) => setForm({ ...form, numeroDocumento: e.target.value })}
                 />
                 {errors.numeroDocumento && (
@@ -492,6 +529,7 @@ export function ClientesPage() {
                   className={`form-control ${errors.telefono ? 'has-error' : ''}`}
                   placeholder="999 000 111"
                   value={form.telefono}
+                  maxLength={9}
                   onChange={(e) => setForm({ ...form, telefono: e.target.value })}
                 />
                 {errors.telefono && <span className="form-error">{errors.telefono}</span>}

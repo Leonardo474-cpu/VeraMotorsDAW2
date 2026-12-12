@@ -96,7 +96,7 @@ export function UsuariosPage() {
         </div>
         <div className="page-actions">
           <button type="button" className="btn btn-primary" onClick={openCreate}>
-            <Plus size={16} /> Registrar Usuario Demo
+            <Plus size={16} /> Registrar Usuario
           </button>
         </div>
       </div>
@@ -181,15 +181,6 @@ export function UsuariosPage() {
                     </td>
                     <td>
                       <div className="table-actions">
-                        {!isCurrent && u.activo && (
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => switchUser(u.id)}
-                          >
-                            <UserCheck size={13} /> Usar sesión
-                          </button>
-                        )}
                         <button
                           type="button"
                           className="icon-btn"
@@ -219,7 +210,7 @@ export function UsuariosPage() {
       {/* Role Summary Matrix */}
       <div className="card">
         <div className="card-header">
-          <h3 className="card-title">Matriz de Permisos Visuales Simulados</h3>
+          <h3 className="card-title">Matriz de Permisos Visuales</h3>
         </div>
         <div className="card-body" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
           <div className="detail-item">
