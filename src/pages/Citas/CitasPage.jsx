@@ -33,10 +33,25 @@ const emptyForm = {
 };
 
 const TRANSICIONES_CITA = {
-  Pendiente: ['Confirmada', 'Completada', 'Cancelada'],
+  Pendiente: ['Confirmada', 'Completada'],
   Confirmada: ['Completada', 'Cancelada'],
   Completada: [],
   Cancelada: [],
+};
+
+const getMaxDateISO = () => {
+  const today = new Date();
+  const year = today.getFullYear();
+  const nextMonth = today.getMonth() + 1;
+  const lastDayNextMonth = new Date(year, nextMonth + 1, 0).getDate();
+  const day = Math.min(today.getDate(), lastDayNextMonth);
+  const maxDate = new Date(year, nextMonth, day);
+
+  const yyyy = maxDate.getFullYear();
+  const mm = String(maxDate.getMonth() + 1).padStart(2, '0');
+  const dd = String(maxDate.getDate()).padStart(2, '0');
+
+  return `${yyyy}-${mm}-${dd}`;
 };
 
 export function CitasPage() {
@@ -196,15 +211,44 @@ export function CitasPage() {
 
   const validate = () => {
     const next = {};
+    const hoy = getTodayISO();
 
     if (!form.clienteId) next.clienteId = 'Seleccione un cliente.';
     if (!form.vehiculoId) next.vehiculoId = 'Seleccione un vehículo del cliente.';
-    if (!form.fecha) next.fecha = 'Ingrese la fecha.';
-    if (!form.hora) next.hora = 'Ingrese la hora.';
+    if (!form.fecha) {
+      next.fecha = 'Ingrese la fecha.';
+    } else if (form.fecha < hoy) {
+      next.fecha = 'No puede registrar una cita en una fecha anterior a hoy.';
+    } else if (form.fecha > getMaxDateISO()) {
+      next.fecha = 'Solo puede programar citas dentro del próximo mes.';
+    }
+
+    if (!form.hora) {
+      next.hora = 'Ingrese la hora.';
+    } else if (form.hora < '08:00' || form.hora > '17:00') {
+      next.hora = 'El horario disponible es de 8:00 a. m. a 5:00 p. m.';
+    }
+
     if (!form.motivo.trim()) next.motivo = 'Ingrese el motivo de la cita.';
 
     if (!form.estado || !CITA_STATES.includes(form.estado)) {
       next.estado = 'Seleccione un estado válido para la cita.';
+    }
+
+    if (form.fecha && form.hora && form.hora >= '08:00' && form.hora <= '17:00') {
+      const citasMismoHorario = citas.filter(
+        (c) =>
+          c.id !== editingId &&
+          c.fecha === form.fecha &&
+          c.hora === form.hora &&
+          c.estado !== 'Cancelada'
+      );
+
+      if (citasMismoHorario.some((c) => c.clienteId === form.clienteId)) {
+        next.hora = 'Este cliente ya tiene una cita registrada en esa fecha y hora.';
+      } else if (citasMismoHorario.length >= 4) {
+        next.hora = 'Ese horario ya alcanzó el límite de 4 citas.';
+      }
     }
 
     if (editingId) {
@@ -654,6 +698,8 @@ export function CitasPage() {
 
               <input
                 type="date"
+                min={getTodayISO()}
+                max={getMaxDateISO()}
                 className={`form-control ${errors.fecha ? 'has-error' : ''}`}
                 value={form.fecha}
                 onChange={(e) =>
@@ -673,6 +719,7 @@ export function CitasPage() {
 
               <input
                 type="time"
+                min="08:00"
                 className={`form-control ${errors.hora ? 'has-error' : ''}`}
                 value={form.hora}
                 onChange={(e) =>
@@ -683,6 +730,9 @@ export function CitasPage() {
               {errors.hora && (
                 <span className="form-error">{errors.hora}</span>
               )}
+              <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                Cada cita reserva 1 hora. El último horario de inicio es a las 5:00 p. m.
+              </span>
             </div>
 
             <div className="form-group">

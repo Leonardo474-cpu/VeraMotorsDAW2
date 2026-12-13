@@ -1,8 +1,11 @@
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import { useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Edit2,
   Eye,
+  FileDown,
   FileSpreadsheet,
   Plus,
   Search,
@@ -156,6 +159,111 @@ export function CotizacionesPage() {
     () => cotizaciones.find((c) => c.id === detailCotId) || null,
     [cotizaciones, detailCotId]
   );
+
+  const descargarCotizacionPdf = () => {
+    if (!detailCot) return;
+
+    const odsObj = ods.find((o) => o.id === detailCot.odsId);
+    const cli = odsObj ? clientes.find((x) => x.id === odsObj.clienteId) : null;
+    const veh = odsObj ? vehiculos.find((v) => v.id === odsObj.vehiculoId) : null;
+    const totals = calcTotals(detailCot);
+
+    const doc = new jsPDF();
+
+    doc.setFontSize(20);
+    doc.setFont('helvetica', 'bold');
+    doc.text('COTIZACIÓN', 14, 20);
+
+    doc.setFontSize(11);
+    doc.setFont('helvetica', 'normal');
+    doc.text(`Código: ${detailCot.codigo}`, 14, 30);
+    doc.text(`Fecha: ${formatDate(detailCot.fecha)}`, 14, 37);
+    doc.text(`Estado: ${detailCot.estado}`, 14, 44);
+
+    doc.setFontSize(13);
+    doc.setFont('helvetica', 'bold');
+    doc.text('DATOS GENERALES', 14, 57);
+
+    doc.setFontSize(10);
+    doc.setFont('helvetica', 'normal');
+    doc.text(`Cliente: ${getClienteNombre(cli)}`, 14, 66);
+    doc.text(`Orden de servicio: ${odsObj?.codigo || '—'}`, 14, 73);
+    doc.text(`Vehículo: ${veh ? `${veh.marca} ${veh.modelo}` : '—'}`, 14, 80);
+    doc.text(`Placa: ${veh?.placa || '—'}`, 14, 87);
+
+    const filas = [
+      ...(detailCot.servicios || []).map((s) => [
+        'Servicio',
+        s.descripcion,
+        s.cantidad,
+        formatCurrency(s.precioUnitario),
+        formatCurrency(Number(s.cantidad) * Number(s.precioUnitario)),
+      ]),
+      ...(detailCot.repuestos || []).map((r) => {
+        const prod = productos.find((p) => p.id === r.productoId);
+
+        return [
+          'Repuesto',
+          prod ? `${prod.codigo} - ${prod.nombre}` : r.productoId,
+          r.cantidad,
+          formatCurrency(r.precioUnitario),
+          formatCurrency(Number(r.cantidad) * Number(r.precioUnitario)),
+        ];
+      }),
+    ];
+
+    autoTable(doc, {
+      startY: 97,
+      head: [['Tipo', 'Descripción', 'Cant.', 'P. Unitario', 'Importe']],
+      body: filas,
+      theme: 'grid',
+      headStyles: {
+        fillColor: [25, 55, 95],
+        textColor: 255,
+        fontStyle: 'bold',
+      },
+      styles: {
+        fontSize: 9,
+        cellPadding: 3,
+      },
+      columnStyles: {
+        0: { cellWidth: 23 },
+        1: { cellWidth: 'auto' },
+        2: { cellWidth: 17, halign: 'center' },
+        3: { cellWidth: 30, halign: 'right' },
+        4: { cellWidth: 30, halign: 'right' },
+      },
+    });
+
+    let finalY = doc.lastAutoTable.finalY + 12;
+
+    if (finalY > 235) {
+      doc.addPage();
+      finalY = 20;
+    }
+
+    doc.setFontSize(10);
+    doc.setFont('helvetica', 'normal');
+    doc.text(`Subtotal: ${formatCurrency(totals.subtotal)}`, 135, finalY);
+    doc.text(`Descuento (${detailCot.descuentoPorcentaje}%): - ${formatCurrency(totals.descuento)}`, 135, finalY + 7);
+    doc.text(`Impuesto (${detailCot.impuestoPorcentaje}%): ${formatCurrency(totals.impuesto)}`, 135, finalY + 14);
+
+    doc.setFontSize(13);
+    doc.setFont('helvetica', 'bold');
+    doc.text(`TOTAL: ${formatCurrency(totals.total)}`, 135, finalY + 25);
+
+    finalY += 38;
+
+    if (detailCot.observaciones?.trim()) {
+      if (finalY > 260) {
+        doc.addPage();
+        finalY = 20;
+      }
+    }
+
+    doc.save(`${detailCot.codigo || 'cotizacion'}.pdf`);
+  };
+
 
   return (
     <div className="page-container">
@@ -623,6 +731,15 @@ export function CotizacionesPage() {
         footer={
           <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', flexWrap: 'wrap', gap: 8 }}>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {detailCot && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={descargarCotizacionPdf}
+                >
+                  <FileDown size={15} /> Descargar PDF
+                </button>
+              )}
               {detailCot &&
                 (detailCot.estado === 'Borrador' ||
                   detailCot.estado === 'Pendiente de aprobación') && (
