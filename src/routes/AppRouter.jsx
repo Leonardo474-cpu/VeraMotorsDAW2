@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthLayout } from '../layouts/AuthLayout';
 import { MainLayout } from '../layouts/MainLayout';
+import { CalificacionesPage } from '../pages/Calificaciones/CalificacionesPage';
 import { CitasPage } from '../pages/Citas/CitasPage';
 import { ClientesPage } from '../pages/Clientes/ClientesPage';
 import { CotizacionesPage } from '../pages/Cotizaciones/CotizacionesPage';
@@ -10,6 +11,7 @@ import { InventarioPage } from '../pages/Inventario/InventarioPage';
 import { KanbanPage } from '../pages/Kanban/KanbanPage';
 import { LoginPage } from '../pages/Login/LoginPage';
 import { OdsPage } from '../pages/ODS/OdsPage';
+import { ReclamosPage } from '../pages/Reclamos/ReclamosPage';
 import { ReportesPage } from '../pages/Reportes/ReportesPage';
 import { UsuariosPage } from '../pages/Usuarios/UsuariosPage';
 import { VehiculosPage } from '../pages/Vehiculos/VehiculosPage';
@@ -31,6 +33,8 @@ export function AppRouter() {
           <Route path="/kanban" element={<KanbanPage />} />
           <Route path="/diagnosticos" element={<DiagnosticosPage />} />
           <Route path="/cotizaciones" element={<CotizacionesPage />} />
+          <Route path="/reclamos" element={<ReclamosPage />} />
+          <Route path="/calificaciones" element={<CalificacionesPage />} />
           <Route path="/inventario" element={<InventarioPage />} />
           <Route path="/usuarios" element={<UsuariosPage />} />
           <Route path="/reportes" element={<ReportesPage />} />

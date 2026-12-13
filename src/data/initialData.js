@@ -927,3 +927,83 @@ export const INITIAL_ACTIVIDADES = [
   { id: 'act-4', fecha: `${addDaysISO(today, -2)}T17:10`, tipo: 'Kanban', descripcion: 'ODS-000006 movida a Control de Calidad', usuario: 'Miguel Ángel Torres' },
   { id: 'act-5', fecha: `${addDaysISO(today, -2)}T09:10`, tipo: 'Kanban', descripcion: 'ODS-000002 pasó a Reparación de transmisión', usuario: 'Carlos Mendoza Vera' },
 ];
+
+
+// Agregado
+export const INITIAL_RECLAMOS = [
+  {
+    id: 'rec-1',
+    codigo: 'REC-000001',
+    clienteId: 'cli-1',
+    odsId: 'ods-9',
+    asunto: 'Ruido en el motor después del servicio',
+    descripcion: 'Desde que recogí mi vehículo escucho un ruido metálico al acelerar.',
+    fecha: addDaysISO(today, -1),
+    estado: 'Pendiente',
+  },
+  {
+    id: 'rec-2',
+    codigo: 'REC-000002',
+    clienteId: 'cli-2',
+    odsId: 'ods-10',
+    asunto: 'Demora en la entrega de la unidad',
+    descripcion: 'La unidad se entregó dos días después de lo acordado.',
+    fecha: addDaysISO(today, -3),
+    estado: 'En proceso',
+  },
+  {
+    id: 'rec-3',
+    codigo: 'REC-000003',
+    clienteId: 'cli-3',
+    odsId: 'ods-3',
+    asunto: 'Cobro diferente a la cotización',
+    descripcion: 'El monto cobrado no coincide con la cotización aprobada.',
+    fecha: addDaysISO(today, -6),
+    estado: 'Atendido',
+  },
+  {
+    id: 'rec-4',
+    codigo: 'REC-000004',
+    clienteId: 'cli-5',
+    odsId: 'ods-5',
+    asunto: 'Falta de información sobre el avance',
+    descripcion: 'No recibí avisos sobre el estado de mi orden de servicio.',
+    fecha: today,
+    estado: 'Pendiente',
+  },
+];
+
+export const INITIAL_CALIFICACIONES = [
+  {
+    id: 'cal-1',
+    clienteId: 'cli-1',
+    odsId: 'ods-9',
+    puntuacion: 5,
+    comentario: 'Excelente atención y servicio rápido.',
+    fecha: addDaysISO(today, -7),
+  },
+  {
+    id: 'cal-2',
+    clienteId: 'cli-4',
+    odsId: 'ods-10',
+    puntuacion: 4,
+    comentario: 'Buen trabajo, solo faltó más comunicación.',
+    fecha: addDaysISO(today, -17),
+  },
+  {
+    id: 'cal-3',
+    clienteId: 'cli-2',
+    odsId: 'ods-6',
+    puntuacion: 3,
+    comentario: 'El servicio estuvo bien pero tardó más de lo esperado.',
+    fecha: addDaysISO(today, -2),
+  },
+  {
+    id: 'cal-4',
+    clienteId: 'cli-3',
+    odsId: 'ods-3',
+    puntuacion: 2,
+    comentario: 'Hubo diferencias en el cobro final.',
+    fecha: addDaysISO(today, -5),
+  },
+];
