@@ -1,17 +1,20 @@
 import { createContext, useCallback, useContext, useMemo, useReducer, useState } from 'react';
 import {
   INITIAL_ACTIVIDADES,
+  INITIAL_CALIFICACIONES,
   INITIAL_CITAS,
   INITIAL_CLIENTES,
   INITIAL_COTIZACIONES,
   INITIAL_MOVIMIENTOS,
   INITIAL_ODS,
   INITIAL_PRODUCTOS,
+  INITIAL_RECLAMOS,
   INITIAL_RESERVAS,
   INITIAL_USERS,
   INITIAL_VEHICULOS,
 } from '../data/initialData';
 import { getTodayISO, padCode } from '../utils/formatters';
+import { RECLAMO_NEXT_STATE } from '../utils/constants';
 
 const AppContext = createContext(null);
 
@@ -35,6 +38,8 @@ const initialState = {
   movimientos: INITIAL_MOVIMIENTOS,
   usuarios: INITIAL_USERS,
   actividades: INITIAL_ACTIVIDADES,
+  reclamos: INITIAL_RECLAMOS,
+  calificaciones: INITIAL_CALIFICACIONES,
   currentUserId: 'usr-1', // Starts directly logged in as Administrador on Dashboard /
   nextOdsNumber: 11,
   nextCotNumber: 6,
@@ -153,6 +158,13 @@ function appReducer(state, action) {
       return {
         ...state,
         usuarios: state.usuarios.map((u) => (u.id === action.payload.id ? { ...u, ...action.payload } : u)),
+      };
+
+    // RECLAMOS
+    case 'UPDATE_RECLAMO':
+      return {
+        ...state,
+        reclamos: state.reclamos.map((r) => (r.id === action.payload.id ? { ...r, ...action.payload } : r)),
       };
 
     default:
@@ -979,6 +991,26 @@ export function AppProvider({ children }) {
     [state.usuarios, state.currentUserId, notify]
   );
 
+  // RECLAMOS
+  const changeReclamoEstado = useCallback(
+    (id, nuevoEstado) => {
+      const existing = state.reclamos.find((r) => r.id === id);
+      if (!existing || existing.estado === nuevoEstado) return;
+      
+      if (RECLAMO_NEXT_STATE[existing.estado] !== nuevoEstado) {
+        notify(
+          'Cambio no permitido: el reclamo solo avanza de Pendiente a En proceso y luego a Atendido.',
+          'error'
+        );
+        return;
+      }
+      dispatch({ type: 'UPDATE_RECLAMO', payload: { id, estado: nuevoEstado } });
+      pushActividad('Reclamo', `${existing.codigo} cambió a ${nuevoEstado}`);
+      notify(`${existing.codigo} actualizado a ${nuevoEstado}.`);
+    },
+    [state.reclamos, notify, pushActividad]
+  );
+
   const value = {
     ...state,
     currentUser,
@@ -1012,6 +1044,7 @@ export function AppProvider({ children }) {
     addUsuario,
     updateUsuario,
     toggleUsuarioActivo,
+    changeReclamoEstado,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

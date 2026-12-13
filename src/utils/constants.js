@@ -23,12 +23,14 @@ export const PRIORITY_OPTIONS = ['Normal', 'Alta', 'Urgente'];
 
 export const CITA_STATES = ['Pendiente', 'Confirmada', 'Atendida', 'Cancelada'];
 
-export const COTIZACION_STATES = [
+export const COTIZACION_STATES = [  
   'Borrador',
   'Pendiente de aprobación',
   'Aprobada',
   'Rechazada',
 ];
+
+export const RECLAMO_STATES = ['Pendiente', 'En proceso', 'Atendido'];
 
 export const ROLES = {
   ADMINISTRADOR: 'ADMINISTRADOR',
@@ -54,6 +56,8 @@ export const ROLE_PERMISSIONS = {
     '/kanban',
     '/diagnosticos',
     '/cotizaciones',
+    '/reclamos',
+    '/calificaciones',
     '/inventario',
     '/usuarios',
     '/reportes',
@@ -111,6 +115,20 @@ export const COTIZACION_STATE_BADGE = {
   Aprobada: 'badge-green',
   Rechazada: 'badge-red',
 };
+
+export const RECLAMO_STATE_BADGE = {
+  Pendiente: 'badge-orange',
+  'En proceso': 'badge-blue',
+  Atendido: 'badge-green',
+};
+
+
+export const RECLAMO_NEXT_STATE = {
+  Pendiente: 'En proceso',
+  'En proceso': 'Atendido',
+  Atendido: null,
+};
+
 
 export const PRIORITY_BADGE = {
   Normal: 'badge-slate',
