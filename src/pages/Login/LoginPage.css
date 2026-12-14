@@ -1,80 +1,284 @@
+/* Fondo automotriz */
+
+.auth-layout {
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 20px;
+  background: #171512;
+  overflow: hidden;
+}
+
+.auth-video-background {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  pointer-events: none;
+  z-index: -2;
+}
+
+.auth-video-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    120deg,
+    rgba(8, 8, 10, 0.68),
+    rgba(18, 15, 12, 0.40)
+  );
+  pointer-events: none;
+  z-index: -1;
+}
+
+.auth-content {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+/* Tarjeta principal */
+
 .login-card {
   width: 100%;
   max-width: 960px;
-  background: var(--bg-surface);
-  border-radius: 18px;
-  overflow: hidden;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+  min-width: 0;
   display: grid;
   grid-template-columns: 1.05fr 0.95fr;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.40);
+}
+
+/* Paneles de cristal oscuro */
+
+.login-form-side,
+.login-info-side {
+  min-width: 0;
+  background: rgba(30, 27, 23, 0.82);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: #f5f1e9;
+  display: flex;
+  flex-direction: column;
 }
 
 .login-form-side {
   padding: 38px 40px;
-  display: flex;
-  flex-direction: column;
   justify-content: center;
 }
 
-.login-demo-side {
-  background: linear-gradient(160deg, #0f1e36 0%, #162b4d 100%);
-  color: #ffffff;
+.login-info-side {
   padding: 38px 34px;
-  display: flex;
-  flex-direction: column;
   justify-content: space-between;
-  gap: 20px;
+  gap: 24px;
+  border-left: 1px solid rgba(255, 255, 255, 0.16);
 }
 
-.demo-user-btn {
-  width: 100%;
-  text-align: left;
-  padding: 11px 14px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+.login-card h1,
+.login-card h2,
+.login-card h3 {
   color: #ffffff;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  transition: all var(--transition-fast);
 }
 
-.demo-user-btn:hover {
-  background: rgba(37, 99, 235, 0.32);
-  border-color: rgba(96, 165, 250, 0.55);
-  transform: translateY(-1px);
+.login-card p {
+  color: #c9c2b7;
 }
 
-.password-wrap {
+.login-form-side .form-label {
+  color: #eee8dd;
+}
+
+.login-form-side .required {
+  color: #dfaa62;
+}
+
+/* Campos de entrada */
+
+.login-form-side .form-control {
+  width: 100%;
+  min-height: 42px;
+  background: rgba(255, 255, 255, 0.96);
+  color: #25221d;
+  border: 1px solid #d6d0c6;
+  border-radius: 7px;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.login-form-side .form-control::placeholder {
+  color: #77716a;
+}
+
+.login-form-side .form-control:focus {
+  outline: none;
+  border-color: #c58b45;
+  box-shadow: 0 0 0 3px rgba(197, 139, 69, 0.22);
+}
+
+.login-form-side .form-control.has-error {
+  border-color: #ef4444;
+}
+
+.login-form-side .form-control:disabled {
+  opacity: 0.75;
+  cursor: not-allowed;
+}
+
+.login-form-side input:-webkit-autofill {
+  -webkit-text-fill-color: #25221d;
+  -webkit-box-shadow: 0 0 0 1000px #f8f7f4 inset;
+}
+
+/* Mostrar y ocultar contraseña */
+
+.login-form-side .password-wrap {
   position: relative;
 }
 
-.password-toggle {
+.login-form-side .password-toggle {
   position: absolute;
   right: 9px;
   top: 50%;
   transform: translateY(-50%);
   border: none;
   background: transparent;
-  color: var(--text-muted);
+  color: #51483d;
   display: flex;
   align-items: center;
   padding: 4px;
+  cursor: pointer;
 }
 
-.password-toggle:hover {
-  color: var(--text-primary);
+.login-form-side .password-toggle:hover {
+  color: #956128;
 }
+
+/* Botón dorado */
+
+.login-form-side button[type="submit"] {
+  min-height: 44px;
+  background: #b77d38;
+  border: 1px solid #c58b45;
+  color: #ffffff;
+  border-radius: 8px;
+  font-weight: 600;
+  transition:
+    background 0.25s ease,
+    border-color 0.25s ease,
+    transform 0.25s ease;
+}
+
+.login-form-side button[type="submit"]:hover:not(:disabled) {
+  background: #956128;
+  border-color: #e0ae6c;
+  transform: translateY(-1px);
+}
+
+.login-form-side button[type="submit"]:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.login-form-side button:focus-visible {
+  outline: 2px solid #dfaa62;
+  outline-offset: 3px;
+}
+
+/* Roles informativos */
+
+.login-role-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  margin-bottom: 9px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #f5f1e9;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.login-info-side svg {
+  color: #dfaa62;
+  flex-shrink: 0;
+}
+
+/* Errores de autenticación */
+
+.login-form-side .alert-banner.danger {
+  background: rgba(127, 29, 29, 0.35);
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  color: #fecaca;
+  border-radius: 8px;
+}
+
+.login-form-side .form-error {
+  color: #fca5a5;
+}
+
+/* Diseño responsive */
 
 @media (max-width: 820px) {
+  .auth-layout {
+    padding: 24px 18px;
+  }
+
   .login-card {
+    max-width: 520px;
     grid-template-columns: 1fr;
   }
 
   .login-form-side,
-  .login-demo-side {
-    padding: 28px 22px;
+  .login-info-side {
+    padding: 28px 24px;
+  }
+
+  .login-info-side {
+    border-left: none;
+    border-top: 1px solid rgba(255, 255, 255, 0.16);
+  }
+}
+
+@media (max-width: 480px) {
+  .auth-layout {
+    padding: 16px 12px;
+  }
+
+  .login-card {
+    border-radius: 14px;
+  }
+
+  .login-form-side,
+  .login-info-side {
+    padding: 24px 20px;
+  }
+}
+
+/* Accesibilidad */
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-video-background {
+    display: none;
+  }
+
+  .login-card *,
+  .login-card *::before,
+  .login-card *::after {
+    transition: none;
   }
 }

@@ -2,17 +2,30 @@ import { Outlet } from 'react-router-dom';
 
 export function AuthLayout() {
   return (
-    <div
-      style={{
-        minHeight: '100vh',
-        background: 'linear-gradient(135deg, #091324 0%, #162b4d 55%, #1e3a66 100%)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 20,
-      }}
-    >
-      <Outlet />
+    <div className="auth-layout">
+      <video
+        className="auth-video-background"
+        autoPlay
+        muted
+        loop
+        playsInline
+        preload="metadata"
+        aria-hidden="true"
+      >
+        <source
+          src="/videos/auto-fondo.mp4"
+          type="video/mp4"
+        />
+      </video>
+
+      <div
+        className="auth-video-overlay"
+        aria-hidden="true"
+      />
+
+      <div className="auth-content">
+        <Outlet />
+      </div>
     </div>
   );
 }

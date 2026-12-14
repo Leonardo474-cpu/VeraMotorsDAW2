@@ -59,14 +59,14 @@ export function LoginPage() {
     <div className="login-card">
       <div className="login-form-side">
         <div style={{ marginBottom: 24 }}>
-          <BrandLogo dark />
+          <BrandLogo />
         </div>
 
         <h1
           style={{
             fontSize: 23,
             fontWeight: 800,
-            color: 'var(--text-primary)',
+            color: '#ffffff',
             marginBottom: 6,
           }}
         >
@@ -76,7 +76,7 @@ export function LoginPage() {
         <p
           style={{
             fontSize: 13.5,
-            color: 'var(--text-muted)',
+            color: '#c9c2b7',
             marginBottom: 22,
           }}
         >
@@ -206,14 +206,14 @@ export function LoginPage() {
         </form>
       </div>
 
-      <div className="login-demo-side">
+      <div className="login-info-side">
         <div>
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
               gap: 8,
-              color: '#93c5fd',
+              color: '#dfaa62',
               fontSize: 12,
               fontWeight: 700,
               textTransform: 'uppercase',
@@ -239,7 +239,7 @@ export function LoginPage() {
             style={{
               fontSize: 13,
               lineHeight: 1.7,
-              color: '#cbd5e1',
+              color: '#c9c2b7',
               marginBottom: 20,
             }}
           >
@@ -256,16 +256,9 @@ export function LoginPage() {
           ].map((role) => (
             <div
               key={role}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 10,
-                padding: '12px 0',
-                borderBottom: '1px solid rgba(255,255,255,0.1)',
-                fontSize: 13,
-              }}
+              className="login-role-item"
             >
-              <ShieldCheck size={17} color="#93c5fd" />
+              <ShieldCheck size={18} />
               <span>{role}</span>
             </div>
           ))}
@@ -274,7 +267,7 @@ export function LoginPage() {
         <div
           style={{
             fontSize: 11.5,
-            color: '#94a3b8',
+            color: '#b8afa2',
             borderTop: '1px solid rgba(255,255,255,0.1)',
             paddingTop: 14,
           }}
