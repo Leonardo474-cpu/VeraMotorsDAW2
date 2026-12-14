@@ -28,8 +28,6 @@ export function CotizacionesPage() {
     productos,
     addCotizacion,
     updateCotizacion,
-    aprobarCotizacion,
-    rechazarCotizacion,
   } = useApp();
 
   const [search, setSearch] = useState('');
@@ -271,7 +269,7 @@ export function CotizacionesPage() {
         <div>
           <h2 className="page-title">Cotizaciones y Presupuestos</h2>
           <p className="page-description">
-            Elaboración de presupuestos por ODS con reserva automática de repuestos al aprobar
+            Elaboración de presupuestos por ODS
           </p>
         </div>
         <div className="page-actions">
@@ -372,7 +370,7 @@ export function CotizacionesPage() {
                           <button
                             type="button"
                             className="icon-btn primary"
-                            title="Ver detalle y aprobar/rechazar"
+                            title="Ver detalle"
                             onClick={() => setDetailCotId(c.id)}
                           >
                             <Eye size={16} />
@@ -391,8 +389,8 @@ export function CotizacionesPage() {
                             <button
                               type="button"
                               className="icon-btn success"
-                              title="Simular aprobación del cliente"
-                              onClick={() => aprobarCotizacion(c.id)}
+                              title="Aprobación pendiente de integración"
+                              disabled
                             >
                               <CheckCircle2 size={15} />
                             </button>
@@ -401,8 +399,8 @@ export function CotizacionesPage() {
                             <button
                               type="button"
                               className="icon-btn danger"
-                              title="Simular rechazo / anulación"
-                              onClick={() => rechazarCotizacion(c.id)}
+                              title="Rechazo y anulación pendientes de integración"
+                              disabled
                             >
                               <XCircle size={15} />
                             </button>
@@ -570,6 +568,7 @@ export function CotizacionesPage() {
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
+                disabled={productos.length === 0}
                 onClick={() => {
                   const firstProd = productos[0];
                   setForm((p) => ({
@@ -610,7 +609,7 @@ export function CotizacionesPage() {
                     >
                       {productos.map((p) => (
                         <option key={p.id} value={p.id}>
-                          {p.codigo} — {p.nombre} (Disp: {p.stockFisico - p.stockReservado})
+                          {p.codigo} — {p.nombre} (Disp: {p.stockDisponible})
                         </option>
                       ))}
                     </select>
@@ -746,18 +745,18 @@ export function CotizacionesPage() {
                   <button
                     type="button"
                     className="btn btn-success"
-                    onClick={() => aprobarCotizacion(detailCot.id)}
+                    disabled
                   >
-                    <CheckCircle2 size={15} /> Simular Aprobación del Cliente
+                    <CheckCircle2 size={15} /> Aprobar cotización
                   </button>
                 )}
               {detailCot && detailCot.estado !== 'Rechazada' && (
                 <button
                   type="button"
                   className="btn btn-danger"
-                  onClick={() => rechazarCotizacion(detailCot.id)}
+                  disabled
                 >
-                  <XCircle size={15} /> {detailCot.estado === 'Aprobada' ? 'Anular y Liberar Reserva' : 'Simular Rechazo'}
+                  <XCircle size={15} /> {detailCot.estado === 'Aprobada' ? 'Anular y Liberar Reserva' : 'Rechazar cotización'}
                 </button>
               )}
             </div>
@@ -777,7 +776,7 @@ export function CotizacionesPage() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div className="alert-banner info">
                 <div>
-                  <strong>Regla de Inventario:</strong> Al aprobar una cotización que incluye repuestos, el sistema reserva automáticamente las unidades en almacén (aumentando <em>Stock Reservado</em> sin descontar todavía <em>Stock Físico</em>). Si se anula/rechaza antes de entregar, la reserva se libera.
+                  La aprobación, el rechazo y la anulación de cotizaciones están pendientes de integración.
                 </div>
               </div>
 
