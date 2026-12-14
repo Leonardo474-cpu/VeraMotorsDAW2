@@ -41,8 +41,9 @@ export function MainLayout() {
               color: 'var(--text-secondary)',
             }}
           >
-            Autenticación, clientes, vehículos y citas conectados.
-            Los demás módulos todavía utilizan datos de demostración.
+            Autenticación, clientes, vehículos, citas y trabajadores
+            conectados. Los demás módulos todavía utilizan datos
+            de demostración.
           </div>
 
           {hasAccess ? (

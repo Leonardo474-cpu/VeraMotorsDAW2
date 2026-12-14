@@ -2,6 +2,14 @@ import { useMemo, useState } from 'react';
 import { Car, Edit2, Eye, Plus, Search, User } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { getClienteNombre } from '../../utils/formatters';
+import {
+  MIN_VEHICLE_YEAR,
+  VIN_LENGTH,
+  getMaxVehicleYear,
+  normalizeVin,
+  validateVehicleYear,
+  validateVin,
+} from '../../utils/vehicleValidation';
 import { DataFeedback } from '../../components/common/DataFeedback';
 import { EmptyState } from '../../components/common/EmptyState';
 import { Pagination } from '../../components/common/Pagination';
@@ -100,8 +108,6 @@ export function VehiculosPage() {
     const next = {};
     const placaRegex = /^[A-Z0-9]{3}-[A-Z0-9]{3}$/;
     const placa = form.placa.trim().toUpperCase();
-    const vin = form.vin.trim().toUpperCase();
-    const vinRegex = /^[A-HJ-NPR-Z0-9]{17}$/;
 
     if (!editingId) {
       if (!form.clienteId) next.clienteId = 'Seleccione un cliente propietario existente.';
@@ -116,13 +122,33 @@ export function VehiculosPage() {
     }
     if (!form.marca.trim()) next.marca = 'Ingrese la marca.';
     if (!form.modelo.trim()) next.modelo = 'Ingrese el modelo.';
-    const año = Number(form.año);
-    if (form.año !== '' && (!Number.isInteger(año) || año < 1900)) {
-      next.año = 'Ingrese un año entero mayor o igual a 1900.';
+
+    const yearError = validateVehicleYear(form.año);
+
+    if (yearError) {
+      next.año = yearError;
     }
-    if (vin && !vinRegex.test(vin)) {
-      next.vin = 'El VIN debe tener exactamente 17 caracteres alfanuméricos. No se permiten las letras I, O y Q.';
+
+    const vinError = validateVin(form.vin);
+
+    if (vinError) {
+      next.vin = vinError;
     }
+
+    const vin = normalizeVin(form.vin);
+
+    if (vin && !vinError) {
+      const duplicatedVin = vehiculos.some(
+        (vehicle) =>
+          vehicle.id !== editingId &&
+          normalizeVin(vehicle.vin) === vin,
+      );
+
+      if (duplicatedVin) {
+        next.vin = 'El VIN ya está registrado en otro vehículo.';
+      }
+    }
+
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -139,7 +165,7 @@ export function VehiculosPage() {
       modelo: form.modelo.trim(),
       año: form.año ? Number(form.año) : null,
       color: form.color.trim(),
-      vin: form.vin.trim().toUpperCase(),
+      vin: normalizeVin(form.vin),
     };
 
     const result = editingId
@@ -425,15 +451,48 @@ export function VehiculosPage() {
               </div>
 
               <div className="form-group">
-                <label className="form-label">Año</label>
+                <label className="form-label" htmlFor="vehicle-year">
+                  Año del vehículo
+                </label>
+
                 <input
+                  id="vehicle-year"
                   type="number"
-                  className={`form-control ${errors.año ? 'has-error' : ''}`}
-                  value={form.año}
-                  min={1900}
-                  onChange={(e) => setForm({ ...form, año: e.target.value })}
+                  inputMode="numeric"
+                  min={MIN_VEHICLE_YEAR}
+                  max={getMaxVehicleYear()}
+                  step={1}
+                  className={`form-control ${
+                    errors.año ? 'has-error' : ''
+                  }`}
+                  value={form.año ?? ''}
+                  disabled={savingData}
+                  placeholder="Ej. 2024"
+                  onChange={(event) => {
+                    setForm((previous) => ({
+                      ...previous,
+                      año: event.target.value,
+                    }));
+
+                    setErrors((previous) => ({
+                      ...previous,
+                      año: undefined,
+                    }));
+                  }}
                 />
-                {errors.año && <span className="form-error">{errors.año}</span>}
+
+                {errors.año ? (
+                  <span className="form-error">{errors.año}</span>
+                ) : (
+                  <span
+                    style={{
+                      fontSize: 11.5,
+                      color: 'var(--text-muted)',
+                    }}
+                  >
+                    Desde {MIN_VEHICLE_YEAR} hasta {getMaxVehicleYear()}.
+                  </span>
+                )}
               </div>
 
               <div className="form-group">
@@ -473,28 +532,54 @@ export function VehiculosPage() {
                 )}
               </div>
 
-              <div className="form-group full">
-                <label className="form-label">Número VIN / Chasis</label>
-                <input
-                  type="text"
-                  className={`form-control ${errors.vin ? 'has-error' : ''}`}
-                  placeholder="Ejemplo: 1HGCM82633A123456"
-                  value={form.vin}
-                  maxLength={17}
-                  onChange={(e) => {
-                    const vin = e.target.value
-                      .toUpperCase()
-                      .replace(/[^A-Z0-9]/g, '')
-                      .replace(/[IOQ]/g, '')
-                      .slice(0, 17);
+              <div className="form-group">
+                <label className="form-label" htmlFor="vehicle-vin">
+                  VIN (Número de identificación vehicular)
+                </label>
 
-                    setForm({ ...form, vin });
+                <input
+                  id="vehicle-vin"
+                  type="text"
+                  maxLength={VIN_LENGTH}
+                  autoComplete="off"
+                  spellCheck={false}
+                  className={`form-control ${
+                    errors.vin ? 'has-error' : ''
+                  }`}
+                  value={form.vin || ''}
+                  disabled={savingData}
+                  placeholder="17 caracteres"
+                  onChange={(event) => {
+                    setForm((previous) => ({
+                      ...previous,
+                      vin: event.target.value.toUpperCase(),
+                    }));
+
+                    setErrors((previous) => ({
+                      ...previous,
+                      vin: undefined,
+                    }));
                   }}
                 />
-                {errors.vin && <span className="form-error">{errors.vin}</span>}
-                <span className="form-help">
-                  Ingrese 17 caracteres. No se permiten las letras I, O y Q.
-                </span>
+
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    fontSize: 11.5,
+                    color: 'var(--text-muted)',
+                  }}
+                >
+                  <span>Opcional. No admite I, O ni Q.</span>
+                  <span>
+                    {(form.vin || '').length}/{VIN_LENGTH}
+                  </span>
+                </div>
+
+                {errors.vin && (
+                  <span className="form-error">{errors.vin}</span>
+                )}
               </div>
             </div>
           </div>

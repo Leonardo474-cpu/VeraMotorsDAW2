@@ -1,6 +1,12 @@
 import { api } from './api';
 import { getAllPages } from './pagination';
 
+import {
+  normalizeVin,
+  validateVehicleYear,
+  validateVin,
+} from '../utils/vehicleValidation';
+
 export function mapVehiculo(vehiculo) {
   return {
     id: vehiculo.id,
@@ -16,13 +22,29 @@ export function mapVehiculo(vehiculo) {
 }
 
 function getProfile(data) {
+  const yearError = validateVehicleYear(data.año);
+  const vinError = validateVin(data.vin);
+
+  if (yearError) {
+    throw new Error(yearError);
+  }
+
+  if (vinError) {
+    throw new Error(vinError);
+  }
+
   return {
     tipo_vehiculo: data.tipoVehiculo.trim(),
     marca: data.marca.trim(),
     modelo: data.modelo.trim(),
-    anio: data.año ? Number(data.año) : null,
+    anio:
+      data.año === '' ||
+      data.año === null ||
+      data.año === undefined
+        ? null
+        : Number(data.año),
     color: data.color?.trim() || null,
-    vin: data.vin?.trim().toUpperCase() || null,
+    vin: normalizeVin(data.vin) || null,
   };
 }
 
@@ -44,7 +66,7 @@ export async function registrarVehiculo(data) {
 
 export async function editarVehiculo(id, data) {
   const result = await api.patch(
-    `/vehiculos/${id}`,
+    `/vehiculos/${encodeURIComponent(id)}`,
     getProfile(data),
   );
 

@@ -8,7 +8,6 @@ import {
   INITIAL_PRODUCTOS,
   INITIAL_RECLAMOS,
   INITIAL_RESERVAS,
-  INITIAL_USERS,
 } from '../data/initialData';
 import { getTodayISO, padCode } from '../utils/formatters';
 import { RECLAMO_NEXT_STATE } from '../utils/constants';
@@ -28,6 +27,14 @@ import {
 import {
   listarCitasPendientes,
 } from '../services/citas.service';
+
+import {
+  listarUsuarios,
+  listarTecnicos,
+  registrarUsuario,
+  editarUsuario,
+  cambiarEstadoUsuario,
+} from '../services/usuarios.service';
 
 const AppContext = createContext(null);
 
@@ -49,7 +56,7 @@ const initialState = {
   productos: INITIAL_PRODUCTOS,
   reservas: INITIAL_RESERVAS,
   movimientos: INITIAL_MOVIMIENTOS,
-  usuarios: INITIAL_USERS,
+  usuarios: [],
   actividades: INITIAL_ACTIVIDADES,
   reclamos: INITIAL_RECLAMOS,
   calificaciones: INITIAL_CALIFICACIONES,
@@ -226,6 +233,14 @@ export function AppProvider({ children }) {
         .includes(role)
     ) {
       requests.push(['vehiculos', listarVehiculos]);
+    }
+
+    if (role === 'administrador') {
+      requests.push(['usuarios', listarUsuarios]);
+    }
+
+    if (role === 'jefe_taller') {
+      requests.push(['usuarios', listarTecnicos]);
     }
 
     setLoadingData(true);
@@ -1067,45 +1082,109 @@ export function AppProvider({ children }) {
 
   // USUARIOS
   const addUsuario = useCallback(
-    (data) => {
-      if (state.usuarios.some((u) => u.correo.toLowerCase() === data.correo.trim().toLowerCase())) {
-        notify('Ya existe un usuario con ese correo electrónico.', 'error');
+    async (data) => {
+      if (savingData) return null;
+
+      setSavingData(true);
+
+      try {
+        const usuario = await registrarUsuario(data);
+
+        dispatch({
+          type: 'ADD_USUARIO',
+          payload: usuario,
+        });
+
+        notify('Trabajador registrado correctamente.');
+
+        return usuario;
+      } catch (error) {
+        notify(error.message, 'error');
+
         return null;
+      } finally {
+        setSavingData(false);
       }
-      const colors = ['#1d4ed8', '#0284c7', '#16a34a', '#ea580c', '#7c3aed', '#0f766e'];
-      const nuevo = {
-        ...data,
-        id: makeId('usr'),
-        activo: data.activo ?? true,
-        avatarColor: colors[state.usuarios.length % colors.length],
-      };
-      dispatch({ type: 'ADD_USUARIO', payload: nuevo });
-      notify(`Usuario ${nuevo.nombre} creado (${nuevo.rol}).`);
-      return nuevo;
     },
-    [state.usuarios, notify]
+    [notify, savingData],
   );
 
   const updateUsuario = useCallback(
-    (id, data) => {
-      dispatch({ type: 'UPDATE_USUARIO', payload: { id, ...data } });
-      notify('Usuario actualizado.');
+    async (id, data) => {
+      if (savingData) return false;
+
+      setSavingData(true);
+
+      try {
+        const usuario = await editarUsuario(id, data);
+
+        dispatch({
+          type: 'UPDATE_USUARIO',
+          payload: usuario,
+        });
+
+        notify('Datos del trabajador actualizados.');
+
+        return true;
+      } catch (error) {
+        notify(error.message, 'error');
+
+        return false;
+      } finally {
+        setSavingData(false);
+      }
     },
-    [notify]
+    [notify, savingData],
   );
 
   const toggleUsuarioActivo = useCallback(
-    (id) => {
+    async (id) => {
+      if (savingData) return false;
+
       if (id === currentUser?.id) {
-        notify('No puedes desactivar al usuario activo de la sesión actual.', 'warning');
-        return;
+        notify(
+          'No puede desactivar su propia cuenta.',
+          'warning',
+        );
+
+        return false;
       }
-      const target = state.usuarios.find((u) => u.id === id);
-      if (!target) return;
-      dispatch({ type: 'UPDATE_USUARIO', payload: { id, activo: !target.activo } });
-      notify(`Usuario ${target.nombre} ${target.activo ? 'desactivado' : 'activado'}.`);
+
+      const target = state.usuarios.find(
+        (usuario) => usuario.id === id,
+      );
+
+      if (!target) return false;
+
+      setSavingData(true);
+
+      try {
+        const usuario = await cambiarEstadoUsuario(
+          id,
+          !target.activo,
+        );
+
+        dispatch({
+          type: 'UPDATE_USUARIO',
+          payload: usuario,
+        });
+
+        notify(
+          usuario.activo
+            ? 'Trabajador activado correctamente.'
+            : 'Trabajador desactivado correctamente.',
+        );
+
+        return true;
+      } catch (error) {
+        notify(error.message, 'error');
+
+        return false;
+      } finally {
+        setSavingData(false);
+      }
     },
-    [state.usuarios, currentUser, notify]
+    [state.usuarios, currentUser, notify, savingData],
   );
 
   // RECLAMOS
