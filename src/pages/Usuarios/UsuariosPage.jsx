@@ -8,7 +8,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 
-import { useApp } from '../../context/AppContext';
+import { useApp } from '../../context/app-context';
 import { ROLE_LABELS } from '../../utils/constants';
 import { Badge } from '../../components/common/Badge';
 import { DataFeedback } from '../../components/common/DataFeedback';

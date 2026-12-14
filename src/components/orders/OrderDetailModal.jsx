@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Modal } from '../modals/Modal';
-import { useApp } from '../../context/AppContext';
+import { useApp } from '../../context/app-context';
 import { DataFeedback } from '../common/DataFeedback';
 import { OrderStatusBadge } from './OrderStatusBadge';
 import { OrderPartsTable } from './OrderPartsTable';

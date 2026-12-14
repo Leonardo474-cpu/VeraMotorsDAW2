@@ -17,7 +17,7 @@ import {
 
 import {
   useApp,
-} from '../../context/AppContext';
+} from '../../context/app-context';
 
 import {
   obtenerReclamo,

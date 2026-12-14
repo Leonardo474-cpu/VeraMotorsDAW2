@@ -9,7 +9,7 @@ import {
   User,
   Users,
 } from 'lucide-react';
-import { useApp } from '../../context/AppContext';
+import { useApp } from '../../context/app-context';
 import { PERSON_TYPES } from '../../utils/constants';
 import { formatDate, getClienteNombre } from '../../utils/formatters';
 import { Badge } from '../../components/common/Badge';

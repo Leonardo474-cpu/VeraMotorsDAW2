@@ -8,7 +8,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 
-import { useApp } from '../../context/AppContext';
+import { useApp } from '../../context/app-context';
 
 import {
   DataFeedback,

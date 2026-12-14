@@ -11,7 +11,7 @@ import {
   Search,
   ShieldCheck,
 } from 'lucide-react';
-import { useApp } from '../../context/AppContext';
+import { useApp } from '../../context/app-context';
 import { useAuth } from '../../context/auth-context';
 import { ROLE_LABELS, ROLE_PERMISSIONS } from '../../utils/constants';
 import { getClienteNombre } from '../../utils/formatters';
@@ -42,6 +42,7 @@ export function Header({ onOpenMobileMenu }) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [today, setToday] = useState(getLimaToday);
 
   const searchRef = useRef(null);
   const notifRef = useRef(null);
@@ -72,11 +73,19 @@ export function Header({ onOpenMobileMenu }) {
     return () => document.removeEventListener('mousedown', handleClick);
   }, []);
 
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setToday(getLimaToday());
+    }, 60000);
+
+    return () => {
+      clearInterval(interval);
+    };
+  }, []);
+
   const currentModule =
     MENU_ITEMS.find((m) => (m.path === '/' ? location.pathname === '/' : location.pathname.startsWith(m.path))) ||
     MENU_ITEMS[0];
-
-  const today = getLimaToday();
 
   const allowed = ROLE_PERMISSIONS[currentUser?.rol] || [];
   const canViewInventory = allowed.includes('/inventario');

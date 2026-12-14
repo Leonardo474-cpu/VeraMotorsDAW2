@@ -1,6 +1,6 @@
 import { NavLink } from 'react-router-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useApp } from '../../context/AppContext';
+import { useApp } from '../../context/app-context';
 import { ROLE_LABELS, ROLE_PERMISSIONS } from '../../utils/constants';
 import { BrandLogo } from '../common/BrandLogo';
 import { MENU_ITEMS } from './menuItems';

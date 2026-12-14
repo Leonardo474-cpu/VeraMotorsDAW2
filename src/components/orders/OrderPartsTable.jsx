@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 import {
   useApp,
-} from '../../context/AppContext';
+} from '../../context/app-context';
 
 import {
   listarRepuestosOrden,

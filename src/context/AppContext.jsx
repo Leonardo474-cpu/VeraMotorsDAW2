@@ -1,4 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from 'react';
+
+import { AppContext } from './app-context';
 import { useAuth } from './auth-context';
 import {
   listarClientes,
@@ -67,8 +76,6 @@ import {
   listarCalificaciones,
 } from '../services/calificaciones.service';
 
-const AppContext = createContext(null);
-
 const makeId = (prefix) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
 const initialState = {
@@ -105,11 +112,6 @@ function appReducer(state, action) {
         ...state,
         clientes: state.clientes.map((c) => (c.id === action.payload.id ? { ...c, ...action.payload } : c)),
       };
-    case 'DELETE_CLIENTE':
-      return {
-        ...state,
-        clientes: state.clientes.filter((c) => c.id !== action.payload),
-      };
 
     // VEHICULOS
     case 'ADD_VEHICULO':
@@ -121,23 +123,6 @@ function appReducer(state, action) {
       return {
         ...state,
         vehiculos: state.vehiculos.map((v) => (v.id === action.payload.id ? { ...v, ...action.payload } : v)),
-      };
-
-    // CITAS
-    case 'ADD_CITA':
-      return {
-        ...state,
-        citas: [action.payload, ...state.citas],
-      };
-    case 'UPDATE_CITA':
-      return {
-        ...state,
-        citas: state.citas.map((c) => (c.id === action.payload.id ? { ...c, ...action.payload } : c)),
-      };
-    case 'DELETE_CITA':
-      return {
-        ...state,
-        citas: state.citas.filter((c) => c.id !== action.payload),
       };
 
     case 'UPSERT_ORDER': {
@@ -254,7 +239,9 @@ function appReducer(state, action) {
 
 export function AppProvider({ children }) {
   const { user } = useAuth();
-  const [loadingData, setLoadingData] = useState(false);
+  const [loadingData, setLoadingData] = useState(true);
+  const loadVersion = useRef(0);
+  const loadUser = useRef(null);
   const [dataErrors, setDataErrors] = useState({});
   const [savingData, setSavingData] = useState(false);
   const [state, dispatch] = useReducer(appReducer, initialState);
@@ -273,8 +260,9 @@ export function AppProvider({ children }) {
   }, []);
 
   const loadBusinessData = useCallback(async () => {
-    if (!user) return;
+    if (!user || loadUser.current !== user) return;
 
+    const version = ++loadVersion.current;
     const role = user.rol_id;
 
     const requests = [];
@@ -340,6 +328,8 @@ export function AppProvider({ children }) {
         })),
       );
 
+      if (version !== loadVersion.current) return;
+
       const errors = {};
 
       results.forEach((result, index) => {
@@ -360,18 +350,35 @@ export function AppProvider({ children }) {
 
       setDataErrors(errors);
     } catch (error) {
-      const message = error.message || 'No se pudieron cargar los registros';
-      setDataErrors(
-        Object.fromEntries(requests.map(([collection]) => [collection, message])),
-      );
+      if (version === loadVersion.current) {
+        const message = error?.message || 'No se pudieron cargar los registros';
+        setDataErrors(
+          Object.fromEntries(requests.map(([collection]) => [collection, message])),
+        );
+      }
     } finally {
-      setLoadingData(false);
+      if (version === loadVersion.current) {
+        setLoadingData(false);
+      }
     }
   }, [user]);
 
   useEffect(() => {
-    void loadBusinessData();
-  }, [loadBusinessData]);
+    let active = true;
+    loadUser.current = user;
+
+    queueMicrotask(() => {
+      if (active) {
+        void loadBusinessData();
+      }
+    });
+
+    return () => {
+      active = false;
+      loadUser.current = null;
+      loadVersion.current += 1;
+    };
+  }, [loadBusinessData, user]);
 
   const currentUser = useMemo(
     () =>
@@ -449,15 +456,6 @@ export function AppProvider({ children }) {
     [notify, savingData],
   );
 
-  const deleteCliente = useCallback(() => {
-    notify(
-      'La eliminación de clientes no está habilitada.',
-      'warning',
-    );
-
-    return false;
-  }, [notify]);
-
   const addVehiculo = useCallback(
     async (data) => {
       if (savingData) return null;
@@ -511,34 +509,6 @@ export function AppProvider({ children }) {
     },
     [notify, savingData],
   );
-
-  // CITAS
-  const addCita = useCallback(() => {
-    notify(
-      'Las citas se solicitan desde la aplicación móvil.',
-      'info',
-    );
-
-    return null;
-  }, [notify]);
-
-  const updateCita = useCallback(() => {
-    notify(
-      'La atención de citas se realizará mediante la recepción del vehículo.',
-      'info',
-    );
-
-    return false;
-  }, [notify]);
-
-  const deleteCita = useCallback(() => {
-    notify(
-      'La eliminación administrativa de citas no está habilitada.',
-      'warning',
-    );
-
-    return false;
-  }, [notify]);
 
   // ODS
   const addOds = useCallback(
@@ -1003,12 +973,8 @@ export function AppProvider({ children }) {
     loadBusinessData,
     addCliente,
     updateCliente,
-    deleteCliente,
     addVehiculo,
     updateVehiculo,
-    addCita,
-    updateCita,
-    deleteCita,
     addOds,
     changeOdsEstado,
     assignOdsResponsables,
@@ -1032,10 +998,4 @@ export function AppProvider({ children }) {
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
-}
-
-export function useApp() {
-  const ctx = useContext(AppContext);
-  if (!ctx) throw new Error('useApp debe utilizarse dentro de AppProvider');
-  return ctx;
 }

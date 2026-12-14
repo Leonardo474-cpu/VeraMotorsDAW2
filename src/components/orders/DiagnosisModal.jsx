@@ -13,7 +13,7 @@ import {
   actualizarDiagnostico,
 } from '../../services/diagnosticos.service';
 
-import { useApp } from '../../context/AppContext';
+import { useApp } from '../../context/app-context';
 
 export function DiagnosisModal({
   order,

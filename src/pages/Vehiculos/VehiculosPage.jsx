@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Car, Edit2, Eye, Plus, Search, User } from 'lucide-react';
-import { useApp } from '../../context/AppContext';
+import { useApp } from '../../context/app-context';
 import { getClienteNombre } from '../../utils/formatters';
 import {
   MIN_VEHICLE_YEAR,

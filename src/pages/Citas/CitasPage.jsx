@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
   CalendarClock,
@@ -6,7 +6,7 @@ import {
   RefreshCw,
   Search,
 } from 'lucide-react';
-import { useApp } from '../../context/AppContext';
+import { useApp } from '../../context/app-context';
 import { CITA_STATE_BADGE } from '../../utils/constants';
 import { formatDate, getClienteNombre } from '../../utils/formatters';
 import { Badge } from '../../components/common/Badge';
@@ -14,13 +14,7 @@ import { EmptyState } from '../../components/common/EmptyState';
 import { DataFeedback } from '../../components/common/DataFeedback';
 import { OrderReceptionModal } from '../../components/orders/OrderReceptionModal';
 import { canReceiveVehicle } from '../../utils/orderWorkflow';
-
-const limaDateFormatter = new Intl.DateTimeFormat('sv-SE', {
-  timeZone: 'America/Lima',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-});
+import { getLimaToday } from '../../utils/reportDates';
 
 export function CitasPage() {
   const {
@@ -36,7 +30,18 @@ export function CitasPage() {
   const [viewMode, setViewMode] = useState('tabla');
   const [search, setSearch] = useState('');
   const [receptionCitaId, setReceptionCitaId] = useState(null);
+  const [today, setToday] = useState(getLimaToday);
   const canReceive = canReceiveVehicle(currentUser);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setToday(getLimaToday());
+    }, 60000);
+
+    return () => {
+      clearInterval(interval);
+    };
+  }, []);
 
   function receptionAction(cita) {
     if (!canReceive || cita.estado !== 'Pendiente') return null;
@@ -52,7 +57,6 @@ export function CitasPage() {
       </button>
     );
   }
-  const today = limaDateFormatter.format(new Date());
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();

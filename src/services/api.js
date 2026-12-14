@@ -11,6 +11,30 @@ export class ApiError extends Error {
   }
 }
 
+function getValidationMessage(detail) {
+  if (!Array.isArray(detail)) {
+    return 'Los datos enviados no son válidos';
+  }
+
+  const first = detail[0];
+
+  if (!first) {
+    return 'Los datos enviados no son válidos';
+  }
+
+  const field = Array.isArray(first.loc)
+    ? first.loc.slice(1).join('.')
+    : '';
+
+  const message =
+    first.msg ||
+    'Valor inválido';
+
+  return field
+    ? `${field}: ${message}`
+    : message;
+}
+
 async function request(path, options = {}) {
   const user = auth.currentUser;
 
@@ -43,11 +67,21 @@ async function request(path, options = {}) {
     const detail = data?.detail;
 
     const message =
-      typeof detail === "string"
+      typeof detail === 'string'
         ? detail
         : response.status === 422
-          ? "Los datos enviados no son válidos"
-          : "No se pudo completar la solicitud";
+          ? getValidationMessage(detail)
+          : response.status === 401
+            ? 'La sesión no es válida o ha expirado'
+            : response.status === 403
+              ? 'No tiene permiso para realizar esta operación'
+              : response.status === 404
+                ? 'El registro solicitado no existe'
+                : response.status === 429
+                  ? 'Demasiadas solicitudes. Intente nuevamente'
+                  : response.status >= 500
+                    ? 'El servicio no está disponible temporalmente'
+                    : 'No se pudo completar la solicitud';
 
     throw new ApiError(message, response.status, detail);
   }

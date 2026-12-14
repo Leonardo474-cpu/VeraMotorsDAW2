@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { ShieldAlert } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { useApp } from '../context/app-context';
 import { ROLE_LABELS, ROLE_PERMISSIONS } from '../utils/constants';
 import { Header } from '../components/layout/Header';
 import { Sidebar } from '../components/layout/Sidebar';
+import { PageLoading } from '../components/common/PageLoading';
+import { RouteErrorBoundary } from '../components/common/RouteErrorBoundary';
 import './MainLayout.css';
 
 export function MainLayout() {
@@ -32,7 +34,11 @@ export function MainLayout() {
 
         <main className="main-body">
           {hasAccess ? (
-            <Outlet />
+            <RouteErrorBoundary key={location.pathname}>
+              <Suspense fallback={<PageLoading />}>
+                <Outlet />
+              </Suspense>
+            </RouteErrorBoundary>
           ) : (
             <div
               className="card"

@@ -14,7 +14,7 @@ import {
   Truck,
 } from 'lucide-react';
 
-import { useApp } from '../../context/AppContext';
+import { useApp } from '../../context/app-context';
 import { Badge } from '../../components/common/Badge';
 import { EmptyState } from '../../components/common/EmptyState';
 import { DataFeedback } from '../../components/common/DataFeedback';
