@@ -42,9 +42,9 @@ export function MainLayout() {
             }}
           >
             Autenticación, clientes, vehículos, citas,
-            trabajadores, inventario, órdenes de servicio
-            y diagnósticos conectados. Presupuestos,
-            reclamos, calificaciones y reportes pendientes.
+            trabajadores, inventario, órdenes de servicio,
+            diagnósticos, presupuestos y entregas conectados.
+            Reclamos, calificaciones y reportes pendientes.
           </div>
 
           {hasAccess ? (

@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Bell,
   CalendarClock,
+  FileText,
   ChevronDown,
   LogOut,
   Menu,
@@ -24,6 +25,7 @@ export function Header({ onOpenMobileMenu }) {
     currentUser,
     productos,
     citas,
+    cotizaciones,
     ods,
     clientes,
     vehiculos,
@@ -77,6 +79,7 @@ export function Header({ onOpenMobileMenu }) {
   const allowed = ROLE_PERMISSIONS[currentUser?.rol] || [];
   const showInventoryAlerts = allowed.includes('/inventario') && !dataErrors.productos;
   const showAppointmentAlerts = allowed.includes('/citas') && !dataErrors.citas;
+  const showBudgetAlerts = allowed.includes('/cotizaciones') && !dataErrors.cotizaciones;
 
   const notifications = useMemo(() => {
     const list = [];
@@ -108,8 +111,20 @@ export function Header({ onOpenMobileMenu }) {
       }
     }
 
+    if (showBudgetAlerts) {
+      cotizaciones.filter((item) => item.estado === 'PENDIENTE').forEach((item) => {
+        list.push({
+          id: `presupuesto-${item.id}`,
+          title: `${item.codigo} pendiente de aprobación`,
+          subtitle: 'Decisión del cliente pendiente',
+          route: '/cotizaciones',
+          type: 'budget',
+        });
+      });
+    }
+
     return list;
-  }, [productos, citas, today, showInventoryAlerts, showAppointmentAlerts]);
+  }, [productos, citas, cotizaciones, today, showInventoryAlerts, showAppointmentAlerts, showBudgetAlerts]);
 
   const searchResults = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -281,8 +296,10 @@ export function Header({ onOpenMobileMenu }) {
                     >
                       {n.type === 'warning' ? (
                         <AlertTriangle size={16} color="#ea580c" style={{ flexShrink: 0, marginTop: 2 }} />
-                      ) : (
+                      ) : n.type === 'calendar' ? (
                         <CalendarClock size={16} color="#2563eb" style={{ flexShrink: 0, marginTop: 2 }} />
+                      ) : (
+                        <FileText size={16} color="#2563eb" style={{ flexShrink: 0, marginTop: 2 }} />
                       )}
                       <div>
                         <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{n.title}</div>

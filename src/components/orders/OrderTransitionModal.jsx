@@ -5,6 +5,7 @@ import {
 } from '../inventory/InventoryModal';
 
 import { useApp } from '../../context/AppContext';
+import { obtenerOrden } from '../../services/ordenes.service';
 
 import {
   ORDER_LABELS,
@@ -19,6 +20,8 @@ export function OrderTransitionModal({
   const {
     currentUser,
     changeOdsEstado,
+    loadBusinessData,
+    notify,
   } = useApp();
 
   const allowed = getAllowedTransitions(
@@ -51,8 +54,29 @@ export function OrderTransitionModal({
     return '';
   }
 
+  async function reconcile() {
+    const actual = await obtenerOrden(order.id);
+
+    if (
+      actual.estado === order.estado &&
+      getAllowedTransitions(currentUser, actual).includes(estado)
+    ) {
+      return false;
+    }
+
+    await loadBusinessData();
+    if (actual.estado === estado) {
+      notify('La orden ya está en el estado seleccionado.', 'success');
+    } else {
+      notify('El estado o las transiciones de la orden cambiaron. Revise los datos actualizados.', 'warning');
+    }
+
+    return true;
+  }
+
   return (
     <InventoryModal
+      onReconcile={reconcile}
       title={`Cambiar estado · ${order.codigo}`}
       onClose={onClose}
       saveLabel="Confirmar cambio"

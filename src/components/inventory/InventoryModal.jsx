@@ -1,5 +1,8 @@
 import { useRef, useState } from 'react';
 import { Modal } from '../modals/Modal';
+import { ApiError } from '../../services/api';
+
+const REJECTED_STATUSES = [400, 401, 403, 404, 422];
 
 export function InventoryModal({
   title,
@@ -8,6 +11,8 @@ export function InventoryModal({
   onSave,
   saveLabel = 'Guardar',
   validate,
+  idempotent = false,
+  onReconcile,
 }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -16,41 +21,62 @@ export function InventoryModal({
   const busy = useRef(false);
   const operation = useRef(null);
 
+  const canRetry = idempotent || Boolean(onReconcile);
+
   async function handleSubmit(event) {
     event.preventDefault();
 
-    if (busy.current) return;
+    if (busy.current || (locked && !canRetry)) return;
 
-    const validationError = validate?.();
+    if (!locked) {
+      const validationError = validate?.();
 
-    if (validationError) {
-      setError(validationError);
-      return;
-    }
+      if (validationError) {
+        setError(validationError);
+        return;
+      }
 
-    if (!operation.current) {
-      operation.current = crypto.randomUUID();
+      operation.current = {
+        id: idempotent ? crypto.randomUUID() : undefined,
+        save: onSave,
+        reconcile: onReconcile,
+      };
     }
 
     busy.current = true;
-
     setSaving(true);
-    setLocked(true);
     setError('');
 
+    let submitted = false;
+
     try {
-      const result = await onSave(operation.current);
+      const { id, save, reconcile } = operation.current;
+
+      if (reconcile && await reconcile()) {
+        onClose();
+        return;
+      }
+
+      submitted = true;
+      const result = await save(id);
 
       if (result) {
         onClose();
-      } else {
-        setError(
-          'No se pudo confirmar la operación. ' +
-          'Revise el mensaje y reintente con los mismos datos.',
-        );
+        return;
       }
+
+      setLocked(true);
+      setError('No se pudo confirmar la operación.');
     } catch (failure) {
-      setError(failure.message);
+      const rejected = !locked && (
+        !submitted ||
+        (failure instanceof ApiError && REJECTED_STATUSES.includes(failure.status))
+      );
+
+      if (rejected) operation.current = null;
+
+      setLocked(!rejected);
+      setError(failure.message || 'No se pudo confirmar la operación.');
     } finally {
       busy.current = false;
       setSaving(false);
@@ -80,9 +106,9 @@ export function InventoryModal({
             type="submit"
             form="inventory-form"
             className="btn btn-primary"
-            disabled={saving}
+            disabled={saving || (locked && !canRetry)}
           >
-            {saving ? 'Procesando...' : saveLabel}
+            {saving ? 'Procesando...' : locked ? 'Reintentar' : saveLabel}
           </button>
         </>
       }
@@ -111,10 +137,9 @@ export function InventoryModal({
 
         {locked && !saving && (
           <p style={{ fontSize: 12 }}>
-            Los datos permanecen bloqueados para
-            reintentar la misma operación.
-            Si cierras, actualiza los registros
-            antes de iniciar otra operación.
+            {canRetry
+              ? 'Reintenta con los mismos datos. Si cierras, actualiza los registros antes de iniciar otra operación.'
+              : 'Cierra y actualiza los registros para comprobar el resultado antes de iniciar otra operación.'}
           </p>
         )}
       </form>

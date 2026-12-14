@@ -2,7 +2,6 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useReducer,
 import {
   INITIAL_ACTIVIDADES,
   INITIAL_CALIFICACIONES,
-  INITIAL_COTIZACIONES,
   INITIAL_RECLAMOS,
 } from '../data/initialData';
 import { getTodayISO } from '../utils/formatters';
@@ -54,6 +53,18 @@ import {
   cambiarEstadoOrden,
 } from '../services/ordenes.service';
 
+import {
+  listarPresupuestos,
+  crearPresupuesto,
+  actualizarPresupuesto,
+  enviarPresupuesto,
+  decidirPresupuesto,
+} from '../services/presupuestos.service';
+
+import {
+  entregarRepuestoApi,
+} from '../services/entregas.service';
+
 const AppContext = createContext(null);
 
 const nowTimestamp = () => {
@@ -70,7 +81,7 @@ const initialState = {
   vehiculos: [],
   citas: [],
   ods: [],
-  cotizaciones: INITIAL_COTIZACIONES,
+  cotizaciones: [],
   categorias: [],
   productos: [],
   movimientos: [],
@@ -180,6 +191,24 @@ function appReducer(state, action) {
       };
     }
 
+    case 'UPSERT_BUDGET': {
+      const item = action.payload;
+
+      const exists = state.cotizaciones.some(
+        (value) => value.id === item.id,
+      );
+
+      return {
+        ...state,
+
+        cotizaciones: exists
+          ? state.cotizaciones.map((value) =>
+              value.id === item.id ? item : value,
+            )
+          : [item, ...state.cotizaciones],
+      };
+    }
+
     case 'UPSERT_INVENTORY_RECORD': {
       const { collection, item } = action.payload;
       const records = state[collection];
@@ -286,7 +315,10 @@ export function AppProvider({ children }) {
     }
 
     if (['administrador', 'recepcionista', 'jefe_taller'].includes(role)) {
-      requests.push(['ods', listarOrdenes]);
+      requests.push(
+        ['ods', listarOrdenes],
+        ['cotizaciones', listarPresupuestos],
+      );
     }
 
     if (role === 'tecnico') {
@@ -522,104 +554,209 @@ export function AppProvider({ children }) {
   // ODS
   const addOds = useCallback(
     async (form) => {
-      try {
-        const order = await recepcionarVehiculo(form);
+      const order = await recepcionarVehiculo(form);
 
-        dispatch({
-          type: 'RECEPTION_COMPLETED',
-          payload: order,
-        });
+      dispatch({
+        type: 'RECEPTION_COMPLETED',
+        payload: order,
+      });
 
-        notify(
-          'Vehículo recepcionado correctamente.',
-          'success',
-        );
+      notify(
+        'Vehículo recepcionado correctamente.',
+        'success',
+      );
 
-        return order;
-      } catch (error) {
-        notify(error.message, 'error');
-        return null;
-      }
+      return order;
     },
     [notify],
   );
 
   const changeOdsEstado = useCallback(
     async (id, estado, observaciones = '') => {
-      try {
-        const order = await cambiarEstadoOrden(
-          id,
-          estado,
-          observaciones,
-        );
+      const order = await cambiarEstadoOrden(
+        id,
+        estado,
+        observaciones,
+      );
 
-        dispatch({
-          type: 'UPSERT_ORDER',
-          payload: order,
-        });
+      dispatch({
+        type: 'UPSERT_ORDER',
+        payload: order,
+      });
 
-        notify(
-          'Estado actualizado correctamente.',
-          'success',
-        );
+      notify(
+        'Estado actualizado correctamente.',
+        'success',
+      );
 
-        return order;
-      } catch (error) {
-        notify(error.message, 'error');
-        return null;
-      }
+      return order;
     },
     [notify],
   );
 
   const assignOdsResponsables = useCallback(
     async (id, tecnicoId) => {
-      try {
-        const order = await asignarTecnico(
-          id,
-          tecnicoId,
-        );
+      const order = await asignarTecnico(
+        id,
+        tecnicoId,
+      );
 
-        dispatch({
-          type: 'UPSERT_ORDER',
-          payload: order,
-        });
+      dispatch({
+        type: 'UPSERT_ORDER',
+        payload: order,
+      });
 
-        notify(
-          'Técnico asignado correctamente.',
-          'success',
-        );
+      notify(
+        'Técnico asignado correctamente.',
+        'success',
+      );
 
-        return order;
-      } catch (error) {
-        notify(error.message, 'error');
-        return null;
-      }
+      return order;
     },
     [notify],
+  );
+
+  // PRESUPUESTOS Y ENTREGAS
+  const saveBudget = useCallback(
+    async (request, message) => {
+      const result = await request();
+
+      dispatch({
+        type: 'UPSERT_BUDGET',
+        payload: result,
+      });
+
+      notify(message, 'success');
+
+      return result;
+    },
+    [notify],
+  );
+
+  const addCotizacion = useCallback(
+    (form) =>
+      saveBudget(
+        () => crearPresupuesto(form),
+        'Presupuesto registrado correctamente.',
+      ),
+    [saveBudget],
+  );
+
+  const updateCotizacion = useCallback(
+    (id, observaciones) =>
+      saveBudget(
+        () =>
+          actualizarPresupuesto(
+            id,
+            observaciones,
+          ),
+        'Observaciones actualizadas.',
+      ),
+    [saveBudget],
+  );
+
+  const sendCotizacion = useCallback(
+    (id) =>
+      saveBudget(
+        () => enviarPresupuesto(id),
+        'Presupuesto pendiente de aprobación.',
+      ),
+    [saveBudget],
+  );
+
+  const approveCotizacion = useCallback(
+    async (id) => {
+      const result = await saveBudget(
+        () =>
+          decidirPresupuesto(
+            id,
+            'APROBADO',
+          ),
+
+        'Presupuesto aprobado correctamente.',
+      );
+
+      if (result) {
+        await loadBusinessData();
+      }
+
+      return result;
+    },
+    [saveBudget, loadBusinessData],
+  );
+
+  const rejectCotizacion = useCallback(
+    async (id, motivo) => {
+      const result = await saveBudget(
+        () =>
+          decidirPresupuesto(
+            id,
+            'RECHAZADO',
+            motivo,
+          ),
+
+        'Presupuesto rechazado.',
+      );
+
+      if (result) {
+        await loadBusinessData();
+      }
+
+      return result;
+    },
+    [saveBudget, loadBusinessData],
+  );
+
+  const entregarRepuesto = useCallback(
+    async (form) => {
+      const result = await entregarRepuestoApi(form);
+
+      dispatch({
+        type: 'UPSERT_INVENTORY_RECORD',
+        payload: {
+          collection: 'movimientos',
+          item: result.movimiento,
+        },
+      });
+
+      if (result.reserva) {
+        dispatch({
+          type: 'UPSERT_INVENTORY_RECORD',
+          payload: {
+            collection: 'reservas',
+            item: result.reserva,
+          },
+        });
+      }
+
+      notify(
+        'Entrega registrada correctamente.',
+        'success',
+      );
+
+      await loadBusinessData();
+
+      return result;
+    },
+    [notify, loadBusinessData],
   );
 
   // INVENTARIO
   const saveInventoryRecord = useCallback(
     async (collection, request, message) => {
-      try {
-        const item = await request();
+      const item = await request();
 
-        dispatch({
-          type: 'UPSERT_INVENTORY_RECORD',
-          payload: {
-            collection,
-            item,
-          },
-        });
+      dispatch({
+        type: 'UPSERT_INVENTORY_RECORD',
+        payload: {
+          collection,
+          item,
+        },
+      });
 
-        notify(message, 'success');
+      notify(message, 'success');
 
-        return item;
-      } catch (error) {
-        notify(error.message, 'error');
-        return null;
-      }
+      return item;
     },
     [notify],
   );
@@ -666,81 +803,66 @@ export function AppProvider({ children }) {
 
   const registrarMovimientoStock = useCallback(
     async (form) => {
-      try {
-        const result = await registrarMovimiento(form);
+      const result = await registrarMovimiento(form);
 
-        dispatch({
-          type: 'UPSERT_INVENTORY_RECORD',
-          payload: {
-            collection: 'movimientos',
-            item: result,
-          },
-        });
+      dispatch({
+        type: 'UPSERT_INVENTORY_RECORD',
+        payload: {
+          collection: 'movimientos',
+          item: result,
+        },
+      });
 
-        notify('Movimiento registrado correctamente.', 'success');
+      notify('Movimiento registrado correctamente.', 'success');
 
-        await loadBusinessData();
+      await loadBusinessData();
 
-        return result;
-      } catch (error) {
-        notify(error.message, 'error');
-        return null;
-      }
+      return result;
     },
     [loadBusinessData, notify],
   );
 
   const reservarStockManual = useCallback(
     async (form) => {
-      try {
-        const result = await crearReserva(form);
+      const result = await crearReserva(form);
 
-        dispatch({
-          type: 'UPSERT_INVENTORY_RECORD',
-          payload: {
-            collection: 'reservas',
-            item: result,
-          },
-        });
+      dispatch({
+        type: 'UPSERT_INVENTORY_RECORD',
+        payload: {
+          collection: 'reservas',
+          item: result,
+        },
+      });
 
-        notify('Reserva registrada correctamente.', 'success');
+      notify('Reserva registrada correctamente.', 'success');
 
-        await loadBusinessData();
+      await loadBusinessData();
 
-        return result;
-      } catch (error) {
-        notify(error.message, 'error');
-        return null;
-      }
+      return result;
     },
     [loadBusinessData, notify],
   );
 
   const liberarReserva = useCallback(
     async (id, operacionId) => {
-      try {
-        const result = await liberarReservaApi(
-          id,
-          operacionId,
-        );
+      const result = await liberarReservaApi(
+        id,
+        operacionId,
+      );
 
-        dispatch({
-          type: 'UPSERT_INVENTORY_RECORD',
-          payload: {
-            collection: 'reservas',
-            item: result,
-          },
-        });
+      dispatch({
+        type: 'UPSERT_INVENTORY_RECORD',
+        payload: {
+          collection: 'reservas',
+          item: result,
+        },
+      });
 
-        notify('Reserva liberada correctamente.', 'success');
+      notify('Reserva liberada correctamente.', 'success');
 
-        await loadBusinessData();
+      await loadBusinessData();
 
-        return result;
-      } catch (error) {
-        notify(error.message, 'error');
-        return null;
-      }
+      return result;
     },
     [loadBusinessData, notify],
   );
@@ -893,6 +1015,12 @@ export function AppProvider({ children }) {
     addOds,
     changeOdsEstado,
     assignOdsResponsables,
+    addCotizacion,
+    updateCotizacion,
+    sendCotizacion,
+    approveCotizacion,
+    rejectCotizacion,
+    entregarRepuesto,
     addCategoria,
     updateCategoria,
     addProducto,

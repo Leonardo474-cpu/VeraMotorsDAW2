@@ -95,6 +95,7 @@ export function DiagnosisModal({
 
   return (
     <InventoryModal
+      idempotent={!diagnosis}
       title={
         diagnosis
           ? 'Editar diagnóstico'

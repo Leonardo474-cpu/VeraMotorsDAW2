@@ -11,6 +11,7 @@ import {
   ArrowUpRight,
   Search,
   FolderOpen,
+  Truck,
 } from 'lucide-react';
 
 import { useApp } from '../../context/AppContext';
@@ -18,6 +19,8 @@ import { Badge } from '../../components/common/Badge';
 import { EmptyState } from '../../components/common/EmptyState';
 import { DataFeedback } from '../../components/common/DataFeedback';
 import { InventoryModal } from '../../components/inventory/InventoryModal';
+import { PartDeliveryModal } from '../../components/inventory/PartDeliveryModal';
+import { canDeliverParts } from '../../utils/budgetWorkflow';
 
 import {
   validateCategory,
@@ -81,6 +84,8 @@ export function InventarioPage() {
     productos,
     movimientos,
     reservas,
+    ods,
+    cotizaciones,
     loadingData,
     dataErrors,
     loadBusinessData,
@@ -181,6 +186,35 @@ export function InventarioPage() {
       type: 'reservation',
       item,
     });
+  }
+
+  function canReleaseReservation(reservation) {
+    if (
+      !canManageStock ||
+      reservation.estado !== 'Activa'
+    ) {
+      return false;
+    }
+
+    if (!reservation.cotizacionId) {
+      return true;
+    }
+
+    const order = ods.find(
+      (item) => item.id === reservation.odsId,
+    );
+
+    const budget = cotizaciones.find(
+      (item) =>
+        item.id === reservation.cotizacionId,
+    );
+
+    return (
+      order?.estado === 'CONTROL_CALIDAD' &&
+      order.presupuestoId ===
+        reservation.cotizacionId &&
+      budget?.estado === 'APROBADO'
+    );
   }
 
   function openRelease(item) {
@@ -551,6 +585,26 @@ export function InventarioPage() {
                                   </>
                                 )}
 
+                                {canManageStock &&
+                                  item.activo &&
+                                  item.tipo !== 'SERVICIO' &&
+                                  item.stockDisponible > 0 && (
+                                  <button
+                                    type="button"
+                                    className="icon-btn primary"
+                                    title="Entregar repuesto"
+                                    onClick={() =>
+                                      setModal({
+                                        type: 'delivery',
+                                        item,
+                                        reservation: null,
+                                      })
+                                    }
+                                  >
+                                    <Truck size={15} />
+                                  </button>
+                                )}
+
                                 {isAdmin && (
                                   <button
                                     type="button"
@@ -681,6 +735,7 @@ export function InventarioPage() {
                     <tr>
                       <th>Fecha</th>
                       <th>Artículo</th>
+                      <th>ODS / Presupuesto</th>
                       <th>Reservado</th>
                       <th>Entregado</th>
                       <th>Liberado</th>
@@ -697,6 +752,31 @@ export function InventarioPage() {
 
                         <td>
                           {productName(item.productoId)}
+                        </td>
+
+                        <td>
+                          <div>
+                            {ods.find(
+                              (order) => order.id === item.odsId,
+                            )?.codigo ||
+                              (
+                                item.odsId
+                                  ? 'Orden asociada'
+                                  : 'Reserva general'
+                              )}
+                          </div>
+
+                          <small>
+                            {cotizaciones.find(
+                              (budget) =>
+                                budget.id === item.cotizacionId,
+                            )?.codigo ||
+                              (
+                                item.cotizacionId
+                                  ? 'Presupuesto asociado'
+                                  : 'Reserva manual'
+                              )}
+                          </small>
                         </td>
 
                         <td>{item.cantidadReservada}</td>
@@ -719,26 +799,57 @@ export function InventarioPage() {
                         </td>
 
                         <td>
-                          {item.estado === 'Activa' &&
-                            !item.cotizacionId && (
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-sm"
-                              onClick={() =>
-                                openRelease(item)
-                              }
-                            >
-                              <LockOpen size={13} />
-                              Liberar
-                            </button>
-                          )}
+                          <div className="table-actions">
+                            {item.estado === 'Activa' &&
+                              item.cantidadPendiente > 0 &&
+                              ods.some((order) => canDeliverParts(currentUser, order, item)) &&
+                              productos.some(
+                                (product) =>
+                                  product.id === item.productoId &&
+                                  product.activo &&
+                                  product.tipo !== 'SERVICIO',
+                              ) && (
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                onClick={() =>
+                                  setModal({
+                                    type: 'delivery',
+
+                                    item: productos.find(
+                                      (product) =>
+                                        product.id === item.productoId,
+                                    ),
+
+                                    reservation: item,
+                                  })
+                                }
+                              >
+                                <Truck size={13} />
+                                Entregar
+                              </button>
+                            )}
+
+                            {canReleaseReservation(item) && (
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() =>
+                                  openRelease(item)
+                                }
+                              >
+                                <LockOpen size={13} />
+                                Liberar
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}
 
                     {reservas.length === 0 && (
                       <tr>
-                        <td colSpan={8}>
+                        <td colSpan={9}>
                           No hay reservas registradas.
                         </td>
                       </tr>
@@ -954,6 +1065,7 @@ export function InventarioPage() {
 
       {modal?.type === 'movement' && (
         <InventoryModal
+          idempotent
           title={`${form.tipo} · ${modal.item.nombre}`}
           onClose={closeModal}
           validate={validateOperation}
@@ -996,6 +1108,7 @@ export function InventarioPage() {
 
       {modal?.type === 'reservation' && (
         <InventoryModal
+          idempotent
           title={`Reservar · ${modal.item.nombre}`}
           onClose={closeModal}
           validate={validateOperation}
@@ -1019,6 +1132,37 @@ export function InventarioPage() {
             })}
           </Field>
 
+          <Field label="Orden de servicio (opcional)">
+            <select
+              className="form-control"
+              value={form.odsId || ''}
+              onChange={(event) =>
+                change(
+                  'odsId',
+                  event.target.value || null,
+                )
+              }
+            >
+              <option value="">
+                Reserva general
+              </option>
+
+              {ods
+                .filter(
+                  (order) =>
+                    order.estado !== 'ENTREGADO',
+                )
+                .map((order) => (
+                  <option
+                    key={order.id}
+                    value={order.id}
+                  >
+                    {order.codigo}
+                  </option>
+                ))}
+            </select>
+          </Field>
+
           <Field label="Observaciones">
             <textarea
               className="form-control"
@@ -1034,9 +1178,16 @@ export function InventarioPage() {
 
       {modal?.type === 'release' && (
         <InventoryModal
+          idempotent
           title="Liberar reserva"
           onClose={closeModal}
           saveLabel="Confirmar liberación"
+          validate={() => {
+            const reservation = reservas.find((item) => item.id === modal.item.id);
+            return reservation && canReleaseReservation(reservation)
+              ? ''
+              : 'Esta reserva ya no puede liberarse.';
+          }}
           onSave={(operacionId) =>
             liberarReserva(
               modal.item.id,
@@ -1056,6 +1207,14 @@ export function InventarioPage() {
             El stock físico no será modificado.
           </p>
         </InventoryModal>
+      )}
+
+      {modal?.type === 'delivery' && modal.item && (
+        <PartDeliveryModal
+          product={modal.item}
+          reservation={modal.reservation}
+          onClose={closeModal}
+        />
       )}
     </div>
   );

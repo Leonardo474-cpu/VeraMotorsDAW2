@@ -3,6 +3,8 @@ import { Modal } from '../modals/Modal';
 import { useApp } from '../../context/AppContext';
 import { DataFeedback } from '../common/DataFeedback';
 import { OrderStatusBadge } from './OrderStatusBadge';
+import { OrderPartsTable } from './OrderPartsTable';
+import { BudgetStatusBadge } from '../budgets/BudgetStatusBadge';
 
 import {
   listarHistorialOrden,
@@ -13,6 +15,7 @@ import {
 } from '../../utils/orderWorkflow';
 
 import {
+  formatCurrency,
   getClienteNombre,
   getVehiculoLabel,
 } from '../../utils/formatters';
@@ -35,6 +38,8 @@ export function OrderDetailModal({
     vehiculos,
     usuarios,
     currentUser,
+    cotizaciones,
+    dataErrors,
   } = useApp();
 
   const [history, setHistory] = useState([]);
@@ -83,6 +88,16 @@ export function OrderDetailModal({
     value
       ? formatter.format(new Date(value))
       : '—';
+
+  const budget = cotizaciones.find(
+    (item) => item.id === order.presupuestoId,
+  );
+
+  const canViewCommercialData = [
+    'ADMINISTRADOR',
+    'RECEPCIONISTA',
+    'JEFE_TALLER',
+  ].includes(currentUser?.rol);
 
   return (
     <Modal
@@ -194,6 +209,46 @@ export function OrderDetailModal({
           <div>{order.observaciones || '—'}</div>
         </div>
       </div>
+
+      {canViewCommercialData && (
+        <>
+          <h3 style={{ margin: '24px 0 12px' }}>
+            Presupuesto asociado
+          </h3>
+
+          {budget ? (
+            <div
+              className="card"
+              style={{ padding: 14 }}
+            >
+              <strong>{budget.codigo}</strong>
+
+              <div style={{ marginTop: 6 }}>
+                <BudgetStatusBadge
+                  status={budget.estado}
+                />
+              </div>
+
+              <p>
+                Total:
+                {' '}
+                {formatCurrency(budget.total)}
+              </p>
+            </div>
+          ) : (
+            <p>
+              {dataErrors.cotizaciones || (order.presupuestoId
+                ? 'Presupuesto no disponible.'
+                : 'Sin presupuesto registrado.')}
+            </p>
+          )}
+
+          <OrderPartsTable
+            key={order.id}
+            orderId={order.id}
+          />
+        </>
+      )}
 
       <h3 style={{ margin: '24px 0 12px' }}>
         Historial de estados
