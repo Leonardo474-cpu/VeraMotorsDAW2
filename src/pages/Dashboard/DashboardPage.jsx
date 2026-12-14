@@ -13,127 +13,56 @@ import {
 import { useApp } from '../../context/AppContext';
 import {
   CITA_STATE_BADGE,
-  ODS_STATE_BADGE,
-  ODS_STATES,
   ROLE_LABELS,
+  ROLE_PERMISSIONS,
 } from '../../utils/constants';
 import {
   formatDate,
-  formatDateTime,
   getClienteNombre,
   getTodayISO,
 } from '../../utils/formatters';
 import { Badge } from '../../components/common/Badge';
 import { StatCard } from '../../components/common/StatCard';
-import {
-  DonutChart,
-  MonthlyAreaChart,
-  VerticalBarChart,
-} from '../../components/charts/Charts';
+import { canReceiveVehicle } from '../../utils/orderWorkflow';
 import './DashboardPage.css';
 
-const BAR_COLORS = {
-  Recepción: '#64748b',
-  Diagnóstico: '#3b82f6',
-  Repuestos: '#f59e0b',
-  Aprobación: '#ea580c',
-  Reparación: '#1d4ed8',
-  'Control de Calidad': '#0284c7',
-  Entrega: '#16a34a',
-  Archivado: '#94a3b8',
-};
+const DASHBOARD_PENDING = 'Integración con el panel operativo pendiente.';
 
 export function DashboardPage() {
   const {
     clientes,
     vehiculos,
     citas,
-    ods,
     productos,
-    actividades,
     currentUser,
-    usuarios,
+    dataErrors,
+    loadingData,
   } = useApp();
 
   const today = getTodayISO();
 
-  const visibleOds = useMemo(() => {
-    if (currentUser?.rol === 'TECNICO') {
-      return ods.filter((o) => o.tecnicoId === currentUser.id);
-    }
-    return ods;
-  }, [ods, currentUser]);
+  const allowed = ROLE_PERMISSIONS[currentUser?.rol] || [];
+  const canSeeClients = allowed.includes('/clientes');
+  const canSeeVehicles = allowed.includes('/vehiculos');
+  const canSeeAppointments = allowed.includes('/citas');
+  const canSeeInventory = allowed.includes('/inventario');
 
-  const metrics = useMemo(() => {
-    const citasHoy = citas.filter(
-      (c) => c.fecha === today && c.estado !== 'Cancelada'
-    ).length;
-    const odsActivas = visibleOds.filter((o) => o.estado !== 'Archivado').length;
-    const enReparacion = visibleOds.filter((o) => o.estado === 'Reparación').length;
-    const stockBajo = productos.filter(
-      (p) => p.stockFisico - p.stockReservado <= p.stockMinimo
-    );
-    return {
-      totalClientes: clientes.length,
-      totalVehiculos: vehiculos.length,
-      citasHoy,
-      odsActivas,
-      enReparacion,
-      stockBajo,
-    };
-  }, [clientes, vehiculos, citas, visibleOds, productos, today]);
+  const appointmentsToday = citas.filter((item) => item.fecha === today).length;
+  const lowStock = productos.filter(
+    (item) => item.activo && item.tipo !== 'SERVICIO' && item.stockDisponible <= item.stockMinimo,
+  );
 
-  const odsByStateData = useMemo(() => {
-    return ODS_STATES.map((st) => ({
-      label: st,
-      shortLabel: st === 'Control de Calidad' ? 'Calidad' : st,
-      value: visibleOds.filter((o) => o.estado === st).length,
-      color: BAR_COLORS[st] || '#2563eb',
-    }));
-  }, [visibleOds]);
-
-  const monthlyServicesData = useMemo(() => {
-    // Baseline previous months + live current count reflected dynamically
-    const currentMonthTotal = Math.max(visibleOds.length, 10);
-    return [
-      { label: 'Jul', value: 18 },
-      { label: 'Ago', value: 22 },
-      { label: 'Sep', value: 19 },
-      { label: 'Oct', value: 27 },
-      { label: 'Nov', value: 24 },
-      { label: 'Dic', value: currentMonthTotal + 16 },
-    ];
-  }, [visibleOds]);
-
-  const donutDistribution = useMemo(() => {
-    const ingreso = visibleOds.filter((o) =>
-      ['Recepción', 'Diagnóstico'].includes(o.estado)
-    ).length;
-    const espera = visibleOds.filter((o) =>
-      ['Repuestos', 'Aprobación'].includes(o.estado)
-    ).length;
-    const proceso = visibleOds.filter((o) =>
-      ['Reparación', 'Control de Calidad'].includes(o.estado)
-    ).length;
-    const cerradas = visibleOds.filter((o) =>
-      ['Entrega', 'Archivado'].includes(o.estado)
-    ).length;
-    return [
-      { label: 'Ingreso / Diagnóstico', value: ingreso, color: '#3b82f6' },
-      { label: 'Repuestos / Aprobación', value: espera, color: '#ea580c' },
-      { label: 'Reparación / Calidad', value: proceso, color: '#1d4ed8' },
-      { label: 'Entrega / Archivado', value: cerradas, color: '#16a34a' },
-    ];
-  }, [visibleOds]);
+  function metricValue(collection, permitted, value) {
+    if (!permitted || loadingData || dataErrors[collection]) return '—';
+    return value;
+  }
 
   const upcomingCitas = useMemo(() => {
     return [...citas]
-      .filter((c) => c.estado === 'Pendiente' || c.estado === 'Confirmada')
+      .filter((c) => c.fecha >= today && c.estado === 'Pendiente')
       .sort((a, b) => `${a.fecha}${a.hora}`.localeCompare(`${b.fecha}${b.hora}`))
       .slice(0, 5);
-  }, [citas]);
-
-  const recentOds = useMemo(() => visibleOds.slice(0, 5), [visibleOds]);
+  }, [citas, today]);
 
   return (
     <div className="page-container">
@@ -148,7 +77,7 @@ export function DashboardPage() {
           <Link to="/kanban" className="btn btn-secondary">
             Ver Tablero Kanban
           </Link>
-          {currentUser?.rol !== 'TECNICO' && (
+          {canReceiveVehicle(currentUser) && (
             <Link to="/ods" className="btn btn-primary">
               + Nueva Orden de Servicio
             </Link>
@@ -160,7 +89,7 @@ export function DashboardPage() {
       <div className="kpi-grid">
         <StatCard
           label="Total de clientes"
-          value={metrics.totalClientes}
+          value={metricValue('clientes', canSeeClients, clientes.length)}
           sub="Naturales y corporativos"
           icon={Users}
           iconBg="#eff6ff"
@@ -168,7 +97,7 @@ export function DashboardPage() {
         />
         <StatCard
           label="Vehículos registrados"
-          value={metrics.totalVehiculos}
+          value={metricValue('vehiculos', canSeeVehicles, vehiculos.length)}
           sub="Parque automotor activo"
           icon={Car}
           iconBg="#f0fdf4"
@@ -176,7 +105,7 @@ export function DashboardPage() {
         />
         <StatCard
           label="Citas del día"
-          value={metrics.citasHoy}
+          value={metricValue('citas', canSeeAppointments, appointmentsToday)}
           sub={`Fecha: ${formatDate(today)}`}
           icon={CalendarClock}
           iconBg="#fff7ed"
@@ -184,27 +113,27 @@ export function DashboardPage() {
         />
         <StatCard
           label={currentUser?.rol === 'TECNICO' ? 'Mis ODS activas' : 'ODS activas'}
-          value={metrics.odsActivas}
-          sub="Órdenes en curso"
+          value="—"
+          sub={DASHBOARD_PENDING}
           icon={ClipboardList}
           iconBg="#eff6ff"
           iconColor="#1d4ed8"
         />
         <StatCard
           label="Vehículos en reparación"
-          value={metrics.enReparacion}
-          sub="En bahía de trabajo"
+          value="—"
+          sub={DASHBOARD_PENDING}
           icon={Wrench}
           iconBg="#e0e7ff"
           iconColor="#1e3a8a"
         />
         <StatCard
           label="Repuestos stock bajo"
-          value={metrics.stockBajo.length}
+          value={metricValue('productos', canSeeInventory, lowStock.length)}
           sub="Disponible ≤ mínimo"
           icon={Package}
-          iconBg={metrics.stockBajo.length > 0 ? '#fef2f2' : '#f0fdf4'}
-          iconColor={metrics.stockBajo.length > 0 ? '#dc2626' : '#16a34a'}
+          iconBg={lowStock.length > 0 ? '#fef2f2' : '#f0fdf4'}
+          iconColor={lowStock.length > 0 ? '#dc2626' : '#16a34a'}
         />
       </div>
 
@@ -214,14 +143,14 @@ export function DashboardPage() {
           <div className="card-header">
             <div>
               <h3 className="card-title">ODS por estado</h3>
-              <p className="card-subtitle">Distribución actual en las 8 etapas del flujo</p>
+              <p className="card-subtitle">Resumen de órdenes por etapa</p>
             </div>
             <Link to="/kanban" className="btn btn-ghost btn-sm">
               Abrir Kanban <ArrowRight size={14} />
             </Link>
           </div>
           <div className="card-body">
-            <VerticalBarChart data={odsByStateData} />
+            <p className="card-subtitle">{DASHBOARD_PENDING}</p>
           </div>
         </div>
 
@@ -233,7 +162,7 @@ export function DashboardPage() {
             </div>
           </div>
           <div className="card-body" style={{ display: 'flex', alignItems: 'center', minHeight: 230 }}>
-            <DonutChart segments={donutDistribution} centerLabel="ODS" />
+            <p className="card-subtitle">{DASHBOARD_PENDING}</p>
           </div>
         </div>
       </div>
@@ -248,7 +177,7 @@ export function DashboardPage() {
             </div>
           </div>
           <div className="card-body">
-            <MonthlyAreaChart data={monthlyServicesData} />
+            <p className="card-subtitle">{DASHBOARD_PENDING}</p>
           </div>
         </div>
 
@@ -260,19 +189,7 @@ export function DashboardPage() {
             </div>
           </div>
           <div className="card-body">
-            {actividades.slice(0, 6).map((act) => (
-              <div key={act.id} className="activity-item">
-                <span className="activity-dot" />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-primary)' }}>
-                    {act.descripcion}
-                  </div>
-                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
-                    {act.usuario} • {formatDateTime(act.fecha)}
-                  </div>
-                </div>
-              </div>
-            ))}
+            <p className="card-subtitle">{DASHBOARD_PENDING}</p>
           </div>
         </div>
       </div>
@@ -289,44 +206,8 @@ export function DashboardPage() {
               Ver todas <ArrowRight size={14} />
             </Link>
           </div>
-          <div className="table-responsive">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Código</th>
-                  <th>Vehículo</th>
-                  <th>Técnico</th>
-                  <th>Estado</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recentOds.map((o) => {
-                  const veh = vehiculos.find((v) => v.id === o.vehiculoId);
-                  const cli = clientes.find((c) => c.id === o.clienteId);
-                  const tec = usuarios.find((u) => u.id === o.tecnicoId);
-                  return (
-                    <tr key={o.id}>
-                      <td>
-                        <div style={{ fontWeight: 700, color: 'var(--electric-600)' }}>{o.codigo}</div>
-                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{formatDate(o.fechaRecepcion)}</div>
-                      </td>
-                      <td>
-                        <div style={{ fontWeight: 600 }}>
-                          {veh ? `${veh.marca} ${veh.modelo}` : '—'} ({veh?.placa})
-                        </div>
-                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                          {getClienteNombre(cli)}
-                        </div>
-                      </td>
-                      <td style={{ fontSize: 12.5 }}>{tec?.nombre || 'Sin asignar'}</td>
-                      <td>
-                        <Badge variant={ODS_STATE_BADGE[o.estado]}>{o.estado}</Badge>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          <div className="card-body">
+            <p className="card-subtitle">{DASHBOARD_PENDING}</p>
           </div>
         </div>
 
@@ -337,14 +218,18 @@ export function DashboardPage() {
                 <h3 className="card-title">Próximas citas</h3>
                 <p className="card-subtitle">Agenda pendiente y confirmada</p>
               </div>
-              {currentUser?.rol !== 'TECNICO' && (
+              {canSeeAppointments && (
                 <Link to="/citas" className="btn btn-ghost btn-sm">
                   Agenda <ArrowRight size={14} />
                 </Link>
               )}
             </div>
             <div className="card-body" style={{ paddingTop: 10, paddingBottom: 10 }}>
-              {upcomingCitas.length === 0 ? (
+              {!canSeeAppointments || loadingData || dataErrors.citas ? (
+                <p className="card-subtitle">
+                  {canSeeAppointments ? dataErrors.citas || 'Cargando citas…' : 'Agenda no disponible para este rol.'}
+                </p>
+              ) : upcomingCitas.length === 0 ? (
                 <div style={{ padding: 14, color: 'var(--text-muted)', fontSize: 13 }}>
                   No hay citas próximas programadas.
                 </div>
@@ -389,20 +274,24 @@ export function DashboardPage() {
                 </h3>
                 <p className="card-subtitle">Productos con stock disponible en nivel mínimo</p>
               </div>
-              {currentUser?.rol === 'ADMINISTRADOR' && (
+              {canSeeInventory && (
                 <Link to="/inventario" className="btn btn-ghost btn-sm">
                   Almacén <ArrowRight size={14} />
                 </Link>
               )}
             </div>
             <div className="card-body" style={{ paddingTop: 10, paddingBottom: 10 }}>
-              {metrics.stockBajo.length === 0 ? (
+              {!canSeeInventory || loadingData || dataErrors.productos ? (
+                <p className="card-subtitle">
+                  {canSeeInventory ? dataErrors.productos || 'Cargando inventario…' : 'Inventario no disponible para este rol.'}
+                </p>
+              ) : lowStock.length === 0 ? (
                 <div style={{ padding: 12, color: 'var(--green-700)', fontSize: 13 }}>
                   Todo el inventario cuenta con stock disponible saludable.
                 </div>
               ) : (
-                metrics.stockBajo.map((p) => {
-                  const disp = p.stockFisico - p.stockReservado;
+                lowStock.map((p) => {
+                  const disp = p.stockDisponible;
                   return (
                     <div
                       key={p.id}

@@ -7,18 +7,28 @@ import {
   Wrench,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { ODS_STATE_BADGE, ODS_STATES } from '../../utils/constants';
+import { ORDER_LABELS, ORDER_STATES } from '../../utils/orderWorkflow';
 import {
   addDaysISO,
   exportToCsv,
-  formatCurrency,
   formatDate,
   getClienteNombre,
   getTodayISO,
 } from '../../utils/formatters';
 import { Badge } from '../../components/common/Badge';
+import { OrderStatusBadge } from '../../components/orders/OrderStatusBadge';
 import { StatCard } from '../../components/common/StatCard';
 import { VerticalBarChart } from '../../components/charts/Charts';
+
+const limaDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Lima' });
+
+function dateForFilter(value) {
+  if (!value) return '';
+  if (value.length === 10) return value;
+
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '' : limaDate.format(date);
+}
 
 export function ReportesPage() {
   const {
@@ -26,7 +36,6 @@ export function ReportesPage() {
     clientes,
     vehiculos,
     usuarios,
-    cotizaciones,
     productos,
     movimientos,
     notify,
@@ -40,24 +49,26 @@ export function ReportesPage() {
   const filteredOds = useMemo(() => {
     return ods.filter((o) => {
       if (filterEstado !== 'Todos' && o.estado !== filterEstado) return false;
-      if (fechaInicio && o.fechaRecepcion < fechaInicio) return false;
-      if (fechaFin && o.fechaRecepcion > fechaFin) return false;
+      const date = dateForFilter(o.fechaRecepcion);
+      if (fechaInicio && date < fechaInicio) return false;
+      if (fechaFin && date > fechaFin) return false;
       return true;
     });
   }, [ods, filterEstado, fechaInicio, fechaFin]);
 
   const filteredMovimientos = useMemo(() => {
     return movimientos.filter((m) => {
-      if (fechaInicio && m.fecha < fechaInicio) return false;
-      if (fechaFin && m.fecha > fechaFin) return false;
+      const date = dateForFilter(m.fecha);
+      if (fechaInicio && date < fechaInicio) return false;
+      if (fechaFin && date > fechaFin) return false;
       return true;
     });
   }, [movimientos, fechaInicio, fechaFin]);
 
   const odsByEstado = useMemo(() => {
-    return ODS_STATES.map((st) => ({
-      label: st,
-      shortLabel: st === 'Control de Calidad' ? 'Calidad' : st,
+    return ORDER_STATES.map((st) => ({
+      label: ORDER_LABELS[st],
+      shortLabel: st === 'CONTROL_CALIDAD' ? 'Calidad' : ORDER_LABELS[st],
       value: filteredOds.filter((o) => o.estado === st).length,
       color: '#2563eb',
     }));
@@ -68,10 +79,10 @@ export function ReportesPage() {
     return techs.map((t) => {
       const assigned = filteredOds.filter((o) => o.tecnicoId === t.id);
       const completed = assigned.filter((o) =>
-        ['Control de Calidad', 'Entrega', 'Archivado'].includes(o.estado)
+        ['CONTROL_CALIDAD', 'ENTREGADO'].includes(o.estado)
       ).length;
       const inProgress = assigned.filter((o) =>
-        ['Diagnóstico', 'Repuestos', 'Aprobación', 'Reparación'].includes(o.estado)
+        ['DIAGNOSTICO', 'PRESUPUESTO', 'EN_REPARACION'].includes(o.estado)
       ).length;
       const partsUsed = filteredMovimientos
         .filter((m) => m.tipo === 'Salida' && m.tecnicoId === t.id)
@@ -106,21 +117,6 @@ export function ReportesPage() {
     [filteredOds]
   );
 
-  const calcQuoteTotal = (cot) => {
-    const subServ = (cot.servicios || []).reduce((s, i) => s + i.cantidad * i.precioUnitario, 0);
-    const subRep = (cot.repuestos || []).reduce((s, i) => s + i.cantidad * i.precioUnitario, 0);
-    const sub = subServ + subRep;
-    const base = sub * (1 - (cot.descuentoPorcentaje || 0) / 100);
-    return base * (1 + (cot.impuestoPorcentaje || 0) / 100);
-  };
-
-  const approvedRevenue = useMemo(() => {
-    const odsIds = new Set(filteredOds.map((o) => o.id));
-    return cotizaciones
-      .filter((c) => c.estado === 'Aprobada' && odsIds.has(c.odsId))
-      .reduce((sum, c) => sum + calcQuoteTotal(c), 0);
-  }, [cotizaciones, filteredOds]);
-
   const handleExportOdsCsv = () => {
     const headers = [
       'Codigo ODS',
@@ -142,8 +138,8 @@ export function ReportesPage() {
         getClienteNombre(cli),
         veh?.placa || '',
         veh ? `${veh.marca} ${veh.modelo}` : '',
-        tec?.nombre || 'Sin asignar',
-        o.estado,
+        tec?.nombre || (o.tecnicoId ? '' : 'Sin asignar'),
+        ORDER_LABELS[o.estado] || o.estado,
         o.motivoIngreso,
       ];
     });
@@ -178,6 +174,7 @@ export function ReportesPage() {
           <p className="page-description">
             Indicadores calculados en tiempo real sobre órdenes, técnicos e inventario
           </p>
+          <p className="card-subtitle">Integración con el reporte operativo pendiente.</p>
         </div>
         <div className="page-actions">
           <button type="button" className="btn btn-secondary" onClick={handleExportMovCsv}>
@@ -221,9 +218,9 @@ export function ReportesPage() {
               onChange={(e) => setFilterEstado(e.target.value)}
             >
               <option value="Todos">Todos los estados</option>
-              {ODS_STATES.map((st) => (
+              {ORDER_STATES.map((st) => (
                 <option key={st} value={st}>
-                  {st}
+                  {ORDER_LABELS[st]}
                 </option>
               ))}
             </select>
@@ -259,8 +256,8 @@ export function ReportesPage() {
         />
         <StatCard
           label="Presupuestos aprobados"
-          value={formatCurrency(approvedRevenue)}
-          sub="Total cotizaciones aprobadas"
+          value="—"
+          sub="Presupuestos pendientes de integración"
           icon={BarChart3}
           iconBg="#eff6ff"
           iconColor="#1d4ed8"
@@ -268,7 +265,7 @@ export function ReportesPage() {
         <StatCard
           label="Movimientos de almacén"
           value={filteredMovimientos.length}
-          sub="Entradas, reservas y salidas"
+          sub="Movimientos físicos registrados"
           icon={Package}
           iconBg="#fff7ed"
           iconColor="#ea580c"
@@ -298,7 +295,7 @@ export function ReportesPage() {
                   <th>Asignadas</th>
                   <th>En curso</th>
                   <th>Finalizadas / Calidad</th>
-                  <th>Rep. entregados</th>
+                  <th>Unidades de salida asignadas</th>
                 </tr>
               </thead>
               <tbody>
@@ -345,13 +342,13 @@ export function ReportesPage() {
                   return (
                     <tr key={o.id}>
                       <td><strong>{o.codigo}</strong></td>
-                      <td>{formatDate(o.fechaRecepcion)}</td>
+                      <td>{formatDate(dateForFilter(o.fechaRecepcion))}</td>
                       <td>
                         <div style={{ fontWeight: 600 }}>{veh?.placa} — {veh?.marca} {veh?.modelo}</div>
                         <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{getClienteNombre(cli)}</div>
                       </td>
                       <td>
-                        <Badge variant={ODS_STATE_BADGE[o.estado]}>{o.estado}</Badge>
+                        <OrderStatusBadge status={o.estado} />
                       </td>
                     </tr>
                   );
@@ -384,7 +381,7 @@ export function ReportesPage() {
                     </td>
                     <td><strong>{salidas}</strong> unid.</td>
                     <td>{producto.stockReservado}</td>
-                    <td>{producto.stockFisico - producto.stockReservado}</td>
+                    <td>{producto.stockDisponible}</td>
                   </tr>
                 ))}
               </tbody>

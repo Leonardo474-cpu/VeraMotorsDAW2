@@ -42,9 +42,9 @@ export function MainLayout() {
             }}
           >
             Autenticación, clientes, vehículos, citas,
-            trabajadores e inventario conectados.
-            Los módulos restantes todavía utilizan
-            datos de demostración.
+            trabajadores, inventario, órdenes de servicio
+            y diagnósticos conectados. Presupuestos,
+            reclamos, calificaciones y reportes pendientes.
           </div>
 
           {hasAccess ? (

@@ -5,7 +5,6 @@ import {
   Bell,
   CalendarClock,
   ChevronDown,
-  FileText,
   LogOut,
   Menu,
   Search,
@@ -24,11 +23,11 @@ export function Header({ onOpenMobileMenu }) {
   const {
     currentUser,
     productos,
-    cotizaciones,
     citas,
     ods,
     clientes,
     vehiculos,
+    dataErrors,
   } = useApp();
 
   const location = useLocation();
@@ -75,42 +74,42 @@ export function Header({ onOpenMobileMenu }) {
 
   const today = getTodayISO();
 
+  const allowed = ROLE_PERMISSIONS[currentUser?.rol] || [];
+  const showInventoryAlerts = allowed.includes('/inventario') && !dataErrors.productos;
+  const showAppointmentAlerts = allowed.includes('/citas') && !dataErrors.citas;
+
   const notifications = useMemo(() => {
     const list = [];
-    const lowStock = productos.filter((p) => p.stockFisico - p.stockReservado <= p.stockMinimo);
-    lowStock.forEach((p) => {
-      list.push({
-        id: `low-${p.id}`,
-        title: `Stock bajo: ${p.nombre}`,
-        subtitle: `Disponible: ${p.stockFisico - p.stockReservado} (mín. ${p.stockMinimo})`,
-        route: '/inventario',
-        type: 'warning',
-      });
-    });
 
-    const pendingQuotes = cotizaciones.filter((c) => c.estado === 'Pendiente de aprobación');
-    pendingQuotes.forEach((c) => {
-      list.push({
-        id: `cot-${c.id}`,
-        title: `${c.codigo} pendiente de aprobación`,
-        subtitle: 'Requiere confirmación del cliente',
-        route: '/cotizaciones',
-        type: 'info',
-      });
-    });
-
-    const todayCitas = citas.filter((c) => c.fecha === today && (c.estado === 'Pendiente' || c.estado === 'Confirmada'));
-    if (todayCitas.length > 0) {
-      list.push({
-        id: 'citas-hoy',
-        title: `${todayCitas.length} cita(s) programadas para hoy`,
-        subtitle: 'Revisar agenda del taller',
-        route: '/citas',
-        type: 'calendar',
-      });
+    if (showInventoryAlerts) {
+      productos
+        .filter((item) => item.activo && item.tipo !== 'SERVICIO' && item.stockDisponible <= item.stockMinimo)
+        .forEach((item) => {
+          list.push({
+            id: `low-${item.id}`,
+            title: `Stock bajo: ${item.nombre}`,
+            subtitle: `Disponible: ${item.stockDisponible} (mín. ${item.stockMinimo})`,
+            route: '/inventario',
+            type: 'warning',
+          });
+        });
     }
+
+    if (showAppointmentAlerts) {
+      const count = citas.filter((cita) => cita.fecha === today && cita.estado === 'Pendiente').length;
+      if (count > 0) {
+        list.push({
+          id: 'citas-hoy',
+          title: `${count} cita(s) programadas para hoy`,
+          subtitle: 'Revisar agenda del taller',
+          route: '/citas',
+          type: 'calendar',
+        });
+      }
+    }
+
     return list;
-  }, [productos, cotizaciones, citas, today]);
+  }, [productos, citas, today, showInventoryAlerts, showAppointmentAlerts]);
 
   const searchResults = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -123,7 +122,8 @@ export function Header({ onOpenMobileMenu }) {
         const veh = vehiculos.find((v) => v.id === o.vehiculoId);
         if (
           o.codigo.toLowerCase().includes(q) ||
-          o.motivoIngreso.toLowerCase().includes(q) ||
+          String(o.numeroTicket ?? '').toLowerCase().includes(q) ||
+          o.motivoIngreso?.toLowerCase().includes(q) ||
           veh?.placa.toLowerCase().includes(q)
         ) {
           results.push({
@@ -281,10 +281,8 @@ export function Header({ onOpenMobileMenu }) {
                     >
                       {n.type === 'warning' ? (
                         <AlertTriangle size={16} color="#ea580c" style={{ flexShrink: 0, marginTop: 2 }} />
-                      ) : n.type === 'calendar' ? (
-                        <CalendarClock size={16} color="#2563eb" style={{ flexShrink: 0, marginTop: 2 }} />
                       ) : (
-                        <FileText size={16} color="#2563eb" style={{ flexShrink: 0, marginTop: 2 }} />
+                        <CalendarClock size={16} color="#2563eb" style={{ flexShrink: 0, marginTop: 2 }} />
                       )}
                       <div>
                         <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{n.title}</div>

@@ -3,10 +3,9 @@ import {
   INITIAL_ACTIVIDADES,
   INITIAL_CALIFICACIONES,
   INITIAL_COTIZACIONES,
-  INITIAL_ODS,
   INITIAL_RECLAMOS,
 } from '../data/initialData';
-import { getTodayISO, padCode } from '../utils/formatters';
+import { getTodayISO } from '../utils/formatters';
 import { RECLAMO_NEXT_STATE } from '../utils/constants';
 import { useAuth } from './auth-context';
 import {
@@ -47,6 +46,14 @@ import {
   liberarReservaApi,
 } from '../services/inventario.service';
 
+import {
+  listarOrdenes,
+  listarMisAsignaciones,
+  recepcionarVehiculo,
+  asignarTecnico,
+  cambiarEstadoOrden,
+} from '../services/ordenes.service';
+
 const AppContext = createContext(null);
 
 const nowTimestamp = () => {
@@ -62,7 +69,7 @@ const initialState = {
   clientes: [],
   vehiculos: [],
   citas: [],
-  ods: INITIAL_ODS,
+  ods: [],
   cotizaciones: INITIAL_COTIZACIONES,
   categorias: [],
   productos: [],
@@ -72,8 +79,6 @@ const initialState = {
   actividades: INITIAL_ACTIVIDADES,
   reclamos: INITIAL_RECLAMOS,
   calificaciones: INITIAL_CALIFICACIONES,
-  nextOdsNumber: 11,
-  nextCotNumber: 6,
 };
 
 function appReducer(state, action) {
@@ -136,31 +141,44 @@ function appReducer(state, action) {
         citas: state.citas.filter((c) => c.id !== action.payload),
       };
 
-    // ODS
-    case 'ADD_ODS':
-      return {
-        ...state,
-        ods: [action.payload, ...state.ods],
-        nextOdsNumber: state.nextOdsNumber + 1,
-      };
-    case 'UPDATE_ODS':
-      return {
-        ...state,
-        ods: state.ods.map((o) => (o.id === action.payload.id ? { ...o, ...action.payload } : o)),
-      };
+    case 'UPSERT_ORDER': {
+      const item = action.payload;
 
-    // COTIZACIONES
-    case 'ADD_COTIZACION':
+      const exists = state.ods.some(
+        (order) => order.id === item.id,
+      );
+
       return {
         ...state,
-        cotizaciones: [action.payload, ...state.cotizaciones],
-        nextCotNumber: state.nextCotNumber + 1,
+
+        ods: exists
+          ? state.ods.map((order) =>
+              order.id === item.id
+                ? item
+                : order,
+            )
+          : [item, ...state.ods],
       };
-    case 'UPDATE_COTIZACION':
+    }
+
+    case 'RECEPTION_COMPLETED': {
+      const item = action.payload;
+
       return {
         ...state,
-        cotizaciones: state.cotizaciones.map((c) => (c.id === action.payload.id ? { ...c, ...action.payload } : c)),
+
+        ods: [
+          item,
+          ...state.ods.filter(
+            (order) => order.id !== item.id,
+          ),
+        ],
+
+        citas: state.citas.filter(
+          (cita) => cita.id !== item.citaId,
+        ),
       };
+    }
 
     case 'UPSERT_INVENTORY_RECORD': {
       const { collection, item } = action.payload;
@@ -265,6 +283,14 @@ export function AppProvider({ children }) {
         ['movimientos', listarMovimientos],
         ['reservas', listarReservas],
       );
+    }
+
+    if (['administrador', 'recepcionista', 'jefe_taller'].includes(role)) {
+      requests.push(['ods', listarOrdenes]);
+    }
+
+    if (role === 'tecnico') {
+      requests.push(['ods', listarMisAsignaciones]);
     }
 
     setLoadingData(true);
@@ -493,145 +519,84 @@ export function AppProvider({ children }) {
     return false;
   }, [notify]);
 
-  // ODS CRUD & WORKFLOW
+  // ODS
   const addOds = useCallback(
-    (data) => {
-      const codigo = padCode('ODS', state.nextOdsNumber);
-      const nueva = {
-        ...data,
-        id: makeId('ods'),
-        codigo,
-        estado: data.estado || 'Recepción',
-        diagnostico: null,
-        historial: [
-          {
-            fecha: nowTimestamp(),
-            usuario: currentUser?.nombre || 'Sistema',
-            accion: `Creación de orden ${codigo} en Recepción`,
-          },
-        ],
-      };
-      dispatch({ type: 'ADD_ODS', payload: nueva });
-      pushActividad('ODS', `Nueva orden ${codigo} creada`);
-      notify(`Orden de servicio ${codigo} creada correctamente.`);
-      return nueva;
-    },
-    [state.nextOdsNumber, currentUser, notify, pushActividad]
-  );
+    async (form) => {
+      try {
+        const order = await recepcionarVehiculo(form);
 
-  const updateOds = useCallback(
-    (id, data, logMessage) => {
-      const existing = state.ods.find((o) => o.id === id);
-      if (!existing) return;
-      const historial = [...(existing.historial || [])];
-      if (logMessage) {
-        historial.push({
-          fecha: nowTimestamp(),
-          usuario: currentUser?.nombre || 'Sistema',
-          accion: logMessage,
+        dispatch({
+          type: 'RECEPTION_COMPLETED',
+          payload: order,
         });
+
+        notify(
+          'Vehículo recepcionado correctamente.',
+          'success',
+        );
+
+        return order;
+      } catch (error) {
+        notify(error.message, 'error');
+        return null;
       }
-      dispatch({ type: 'UPDATE_ODS', payload: { id, ...data, historial } });
-      notify('Orden de servicio actualizada.');
     },
-    [state.ods, currentUser, notify]
+    [notify],
   );
 
   const changeOdsEstado = useCallback(
-    (id, nuevoEstado) => {
-      const existing = state.ods.find((o) => o.id === id);
-      if (!existing || existing.estado === nuevoEstado) return;
-      const accion = `Estado cambiado de "${existing.estado}" a "${nuevoEstado}"`;
-      const historial = [
-        ...(existing.historial || []),
-        {
-          fecha: nowTimestamp(),
-          usuario: currentUser?.nombre || 'Sistema',
-          accion,
-        },
-      ];
-      dispatch({ type: 'UPDATE_ODS', payload: { id, estado: nuevoEstado, historial } });
-      pushActividad('Kanban', `${existing.codigo} movida a ${nuevoEstado}`);
-      notify(`${existing.codigo} actualizada a ${nuevoEstado}.`);
+    async (id, estado, observaciones = '') => {
+      try {
+        const order = await cambiarEstadoOrden(
+          id,
+          estado,
+          observaciones,
+        );
+
+        dispatch({
+          type: 'UPSERT_ORDER',
+          payload: order,
+        });
+
+        notify(
+          'Estado actualizado correctamente.',
+          'success',
+        );
+
+        return order;
+      } catch (error) {
+        notify(error.message, 'error');
+        return null;
+      }
     },
-    [state.ods, currentUser, notify, pushActividad]
+    [notify],
   );
 
   const assignOdsResponsables = useCallback(
-    (id, asesorId, tecnicoId) => {
-      const existing = state.ods.find((o) => o.id === id);
-      if (!existing) return;
-      const asesor = state.usuarios.find((u) => u.id === asesorId);
-      const tecnico = state.usuarios.find((u) => u.id === tecnicoId);
-      const historial = [
-        ...(existing.historial || []),
-        {
-          fecha: nowTimestamp(),
-          usuario: currentUser?.nombre || 'Sistema',
-          accion: `Responsables asignados — Asesor: ${asesor?.nombre || 'Sin asignar'}, Técnico: ${tecnico?.nombre || 'Sin asignar'}`,
-        },
-      ];
-      dispatch({ type: 'UPDATE_ODS', payload: { id, asesorId, tecnicoId, historial } });
-      pushActividad('ODS', `Responsables actualizados en ${existing.codigo}`);
-      notify(`Responsables actualizados en ${existing.codigo}.`);
-    },
-    [state.ods, state.usuarios, currentUser, notify, pushActividad]
-  );
+    async (id, tecnicoId) => {
+      try {
+        const order = await asignarTecnico(
+          id,
+          tecnicoId,
+        );
 
-  const saveDiagnostico = useCallback(
-    (odsId, diagData) => {
-      const existing = state.ods.find((o) => o.id === odsId);
-      if (!existing) return;
-      const historial = [
-        ...(existing.historial || []),
-        {
-          fecha: nowTimestamp(),
-          usuario: currentUser?.nombre || 'Sistema',
-          accion: 'Diagnóstico técnico registrado / actualizado',
-        },
-      ];
-      dispatch({
-        type: 'UPDATE_ODS',
-        payload: {
-          id: odsId,
-          diagnostico: {
-            ...diagData,
-            fechaActualizacion: getTodayISO(),
-          },
-          historial,
-        },
-      });
-      pushActividad('Diagnóstico', `Diagnóstico actualizado en ${existing.codigo}`);
-      notify(`Diagnóstico guardado para ${existing.codigo}.`);
-    },
-    [state.ods, currentUser, notify, pushActividad]
-  );
+        dispatch({
+          type: 'UPSERT_ORDER',
+          payload: order,
+        });
 
-  // COTIZACIONES
-  const addCotizacion = useCallback(
-    (data) => {
-      const codigo = padCode('COT', state.nextCotNumber);
-      const nueva = {
-        ...data,
-        id: makeId('cot'),
-        codigo,
-        fecha: getTodayISO(),
-        estado: data.estado || 'Borrador',
-      };
-      dispatch({ type: 'ADD_COTIZACION', payload: nueva });
-      pushActividad('Cotización', `Cotización ${codigo} creada`);
-      notify(`Cotización ${codigo} registrada.`);
-      return nueva;
-    },
-    [state.nextCotNumber, notify, pushActividad]
-  );
+        notify(
+          'Técnico asignado correctamente.',
+          'success',
+        );
 
-  const updateCotizacion = useCallback(
-    (id, data) => {
-      dispatch({ type: 'UPDATE_COTIZACION', payload: { id, ...data } });
-      notify('Cotización actualizada.');
+        return order;
+      } catch (error) {
+        notify(error.message, 'error');
+        return null;
+      }
     },
-    [notify]
+    [notify],
   );
 
   // INVENTARIO
@@ -926,12 +891,8 @@ export function AppProvider({ children }) {
     updateCita,
     deleteCita,
     addOds,
-    updateOds,
     changeOdsEstado,
     assignOdsResponsables,
-    saveDiagnostico,
-    addCotizacion,
-    updateCotizacion,
     addCategoria,
     updateCategoria,
     addProducto,

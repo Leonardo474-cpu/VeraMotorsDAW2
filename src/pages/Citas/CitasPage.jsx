@@ -12,6 +12,8 @@ import { formatDate, getClienteNombre } from '../../utils/formatters';
 import { Badge } from '../../components/common/Badge';
 import { EmptyState } from '../../components/common/EmptyState';
 import { DataFeedback } from '../../components/common/DataFeedback';
+import { OrderReceptionModal } from '../../components/orders/OrderReceptionModal';
+import { canReceiveVehicle } from '../../utils/orderWorkflow';
 
 const limaDateFormatter = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'America/Lima',
@@ -22,6 +24,7 @@ const limaDateFormatter = new Intl.DateTimeFormat('sv-SE', {
 
 export function CitasPage() {
   const {
+    currentUser,
     citas,
     clientes,
     vehiculos,
@@ -32,6 +35,23 @@ export function CitasPage() {
 
   const [viewMode, setViewMode] = useState('tabla');
   const [search, setSearch] = useState('');
+  const [receptionCitaId, setReceptionCitaId] = useState(null);
+  const canReceive = canReceiveVehicle(currentUser);
+
+  function receptionAction(cita) {
+    if (!canReceive || cita.estado !== 'Pendiente') return null;
+
+    return (
+      <button
+        type="button"
+        className="btn btn-primary btn-sm"
+        disabled={loadingData}
+        onClick={() => setReceptionCitaId(cita.id)}
+      >
+        Recepcionar
+      </button>
+    );
+  }
   const today = limaDateFormatter.format(new Date());
 
   const filtered = useMemo(() => {
@@ -154,6 +174,7 @@ export function CitasPage() {
                   <th>Vehículo</th>
                   <th>Observaciones</th>
                   <th>Estado</th>
+                  {canReceive && <th>Acciones</th>}
                 </tr>
               </thead>
 
@@ -193,6 +214,7 @@ export function CitasPage() {
                           {c.estado}
                         </Badge>
                       </td>
+                      {canReceive && <td>{receptionAction(c)}</td>}
                     </tr>
                   );
                 })}
@@ -295,6 +317,8 @@ export function CitasPage() {
                           >
                             {c.observaciones || '—'}
                           </div>
+
+                          {receptionAction(c)}
                         </div>
                       );
                     })}
@@ -306,6 +330,12 @@ export function CitasPage() {
         )}
       </div>
 
+      {canReceive && receptionCitaId && (
+        <OrderReceptionModal
+          initialCitaId={receptionCitaId}
+          onClose={() => setReceptionCitaId(null)}
+        />
+      )}
     </div>
   );
 }
