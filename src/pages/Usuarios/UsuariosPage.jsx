@@ -5,7 +5,6 @@ import {
   Plus,
   Power,
   ShieldCheck,
-  UserCheck,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { ROLE_LABELS, ROLES } from '../../utils/constants';
@@ -32,7 +31,6 @@ export function UsuariosPage() {
   const {
     usuarios,
     currentUser,
-    switchUser,
     addUsuario,
     updateUsuario,
     toggleUsuarioActivo,

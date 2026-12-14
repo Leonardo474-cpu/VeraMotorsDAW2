@@ -9,7 +9,6 @@ import {
   Plus,
   Search,
   Trash2,
-  X,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { CITA_STATE_BADGE, CITA_STATES } from '../../utils/constants';

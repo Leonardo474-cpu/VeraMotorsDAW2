@@ -15,6 +15,7 @@ import {
 } from '../data/initialData';
 import { getTodayISO, padCode } from '../utils/formatters';
 import { RECLAMO_NEXT_STATE } from '../utils/constants';
+import { useAuth } from './auth-context';
 
 const AppContext = createContext(null);
 
@@ -40,16 +41,12 @@ const initialState = {
   actividades: INITIAL_ACTIVIDADES,
   reclamos: INITIAL_RECLAMOS,
   calificaciones: INITIAL_CALIFICACIONES,
-  currentUserId: 'usr-1', // Starts directly logged in as Administrador on Dashboard /
   nextOdsNumber: 11,
   nextCotNumber: 6,
 };
 
 function appReducer(state, action) {
   switch (action.type) {
-    case 'SET_CURRENT_USER':
-      return { ...state, currentUserId: action.payload };
-
     case 'ADD_ACTIVIDAD':
       return {
         ...state,
@@ -173,6 +170,7 @@ function appReducer(state, action) {
 }
 
 export function AppProvider({ children }) {
+  const { user } = useAuth();
   const [state, dispatch] = useReducer(appReducer, initialState);
   const [toasts, setToasts] = useState([]);
 
@@ -189,8 +187,17 @@ export function AppProvider({ children }) {
   }, []);
 
   const currentUser = useMemo(
-    () => state.usuarios.find((u) => u.id === state.currentUserId) || state.usuarios[0],
-    [state.usuarios, state.currentUserId]
+    () =>
+      user
+        ? {
+            ...user,
+            correo: user.email,
+            rol: user.rol_id.toUpperCase(),
+            activo: true,
+            avatarColor: '#2563eb',
+          }
+        : null,
+    [user],
   );
 
   const pushActividad = useCallback(
@@ -207,22 +214,6 @@ export function AppProvider({ children }) {
       });
     },
     [currentUser]
-  );
-
-  // Switch simulated user
-  const switchUser = useCallback(
-    (userId) => {
-      const target = state.usuarios.find((u) => u.id === userId);
-      if (!target) return false;
-      if (!target.activo) {
-        notify('El usuario seleccionado está inactivo.', 'error');
-        return false;
-      }
-      dispatch({ type: 'SET_CURRENT_USER', payload: userId });
-      notify(`Sesión cambiada a ${target.nombre} (${target.rol})`, 'info');
-      return true;
-    },
-    [state.usuarios, notify]
   );
 
   // CLIENTES CRUD
@@ -979,7 +970,7 @@ export function AppProvider({ children }) {
 
   const toggleUsuarioActivo = useCallback(
     (id) => {
-      if (id === state.currentUserId) {
+      if (id === currentUser?.id) {
         notify('No puedes desactivar al usuario activo de la sesión actual.', 'warning');
         return;
       }
@@ -988,7 +979,7 @@ export function AppProvider({ children }) {
       dispatch({ type: 'UPDATE_USUARIO', payload: { id, activo: !target.activo } });
       notify(`Usuario ${target.nombre} ${target.activo ? 'desactivado' : 'activado'}.`);
     },
-    [state.usuarios, state.currentUserId, notify]
+    [state.usuarios, currentUser, notify]
   );
 
   // RECLAMOS
@@ -1017,7 +1008,6 @@ export function AppProvider({ children }) {
     toasts,
     notify,
     removeToast,
-    switchUser,
     addCliente,
     updateCliente,
     deleteCliente,

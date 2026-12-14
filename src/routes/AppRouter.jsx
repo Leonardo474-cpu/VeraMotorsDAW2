@@ -15,29 +15,34 @@ import { ReclamosPage } from '../pages/Reclamos/ReclamosPage';
 import { ReportesPage } from '../pages/Reportes/ReportesPage';
 import { UsuariosPage } from '../pages/Usuarios/UsuariosPage';
 import { VehiculosPage } from '../pages/Vehiculos/VehiculosPage';
+import { ProtectedRoute, PublicRoute } from './ProtectedRoute';
 
 export function AppRouter() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route element={<AuthLayout />}>
-          <Route path="/login" element={<LoginPage />} />
+        <Route element={<PublicRoute />}>
+          <Route element={<AuthLayout />}>
+            <Route path="/login" element={<LoginPage />} />
+          </Route>
         </Route>
 
-        <Route element={<MainLayout />}>
-          <Route path="/" element={<DashboardPage />} />
-          <Route path="/clientes" element={<ClientesPage />} />
-          <Route path="/vehiculos" element={<VehiculosPage />} />
-          <Route path="/citas" element={<CitasPage />} />
-          <Route path="/ods" element={<OdsPage />} />
-          <Route path="/kanban" element={<KanbanPage />} />
-          <Route path="/diagnosticos" element={<DiagnosticosPage />} />
-          <Route path="/cotizaciones" element={<CotizacionesPage />} />
-          <Route path="/reclamos" element={<ReclamosPage />} />
-          <Route path="/calificaciones" element={<CalificacionesPage />} />
-          <Route path="/inventario" element={<InventarioPage />} />
-          <Route path="/usuarios" element={<UsuariosPage />} />
-          <Route path="/reportes" element={<ReportesPage />} />
+        <Route element={<ProtectedRoute />}>
+          <Route element={<MainLayout />}>
+            <Route path="/" element={<DashboardPage />} />
+            <Route path="/clientes" element={<ClientesPage />} />
+            <Route path="/vehiculos" element={<VehiculosPage />} />
+            <Route path="/citas" element={<CitasPage />} />
+            <Route path="/ods" element={<OdsPage />} />
+            <Route path="/kanban" element={<KanbanPage />} />
+            <Route path="/diagnosticos" element={<DiagnosticosPage />} />
+            <Route path="/cotizaciones" element={<CotizacionesPage />} />
+            <Route path="/reclamos" element={<ReclamosPage />} />
+            <Route path="/calificaciones" element={<CalificacionesPage />} />
+            <Route path="/inventario" element={<InventarioPage />} />
+            <Route path="/usuarios" element={<UsuariosPage />} />
+            <Route path="/reportes" element={<ReportesPage />} />
+          </Route>
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />

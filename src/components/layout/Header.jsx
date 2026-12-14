@@ -10,19 +10,19 @@ import {
   Menu,
   Search,
   ShieldCheck,
-  UserCheck,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { useAuth } from '../../context/auth-context';
 import { ROLE_LABELS, ROLE_PERMISSIONS } from '../../utils/constants';
 import { getClienteNombre, getTodayISO } from '../../utils/formatters';
 import { MENU_ITEMS } from './menuItems';
 import './Header.css';
 
 export function Header({ onOpenMobileMenu }) {
+  const { signOut } = useAuth();
+  const { notify } = useApp();
   const {
     currentUser,
-    usuarios,
-    switchUser,
     productos,
     cotizaciones,
     citas,
@@ -38,10 +38,26 @@ export function Header({ onOpenMobileMenu }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   const searchRef = useRef(null);
   const notifRef = useRef(null);
   const profileRef = useRef(null);
+
+  async function handleLogout() {
+    if (signingOut) return;
+
+    setSigningOut(true);
+
+    try {
+      await signOut();
+      navigate('/login', { replace: true });
+    } catch {
+      notify('No se pudo cerrar la sesión', 'error');
+    } finally {
+      setSigningOut(false);
+    }
+  }
 
   useEffect(() => {
     const handleClick = (e) => {
@@ -317,39 +333,6 @@ export function Header({ onOpenMobileMenu }) {
                 </div>
               </div>
 
-              <div style={{ padding: '8px 14px 4px', fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-                Cambiar usuario demo (Rol)
-              </div>
-              <div style={{ maxHeight: 190, overflowY: 'auto' }}>
-                {usuarios
-                  .filter((u) => u.activo && u.rol !== 'CLIENTE')
-                  .map((u) => (
-                    <button
-                      key={u.id}
-                      type="button"
-                      className="topbar-menu-item"
-                      onClick={() => {
-                        switchUser(u.id);
-                        setProfileOpen(false);
-                        navigate('/');
-                      }}
-                    >
-                      <UserCheck
-                        size={15}
-                        color={u.id === currentUser?.id ? '#2563eb' : '#94a3b8'}
-                      />
-                      <div style={{ flex: 1 }}>
-                        <div style={{ fontWeight: u.id === currentUser?.id ? 700 : 500, fontSize: 12.5 }}>
-                          {u.nombre}
-                        </div>
-                        <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                          {ROLE_LABELS[u.rol]}
-                        </div>
-                      </div>
-                    </button>
-                  ))}
-              </div>
-
               <div style={{ borderTop: '1px solid var(--border-light)', marginTop: 4 }}>
                 {(ROLE_PERMISSIONS[currentUser?.rol] || []).includes('/usuarios') && (
                   <button
@@ -367,13 +350,13 @@ export function Header({ onOpenMobileMenu }) {
                 <button
                   type="button"
                   className="topbar-menu-item danger"
-                  onClick={() => {
-                    setProfileOpen(false);
-                    navigate('/login');
-                  }}
+                  disabled={signingOut}
+                  onClick={handleLogout}
                 >
                   <LogOut size={15} />
-                  <span>Cerrar sesión</span>
+                  <span>
+                    {signingOut ? 'Cerrando sesión...' : 'Cerrar sesión'}
+                  </span>
                 </button>
               </div>
             </div>

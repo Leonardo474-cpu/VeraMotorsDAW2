@@ -35,6 +35,7 @@ export const RECLAMO_STATES = ['Pendiente', 'En proceso', 'Atendido'];
 export const ROLES = {
   ADMINISTRADOR: 'ADMINISTRADOR',
   RECEPCIONISTA: 'RECEPCIONISTA',
+  JEFE_TALLER: 'JEFE_TALLER',
   TECNICO: 'TECNICO',
   CLIENTE: 'CLIENTE',
 };
@@ -42,6 +43,7 @@ export const ROLES = {
 export const ROLE_LABELS = {
   ADMINISTRADOR: 'Administrador',
   RECEPCIONISTA: 'Recepcionista / Asesor',
+  JEFE_TALLER: 'Jefe de taller',
   TECNICO: 'Técnico Automotriz',
   CLIENTE: 'Cliente (App Móvil)',
 };
@@ -69,10 +71,25 @@ export const ROLE_PERMISSIONS = {
     '/citas',
     '/ods',
     '/kanban',
+    '/cotizaciones',
+    '/reclamos',
+  ],
+  JEFE_TALLER: [
+    '/',
+    '/vehiculos',
+    '/ods',
+    '/kanban',
     '/diagnosticos',
     '/cotizaciones',
+    '/inventario',
   ],
-  TECNICO: ['/', '/ods', '/kanban', '/diagnosticos'],
+  TECNICO: [
+    '/',
+    '/ods',
+    '/kanban',
+    '/diagnosticos',
+    '/inventario',
+  ],
   CLIENTE: [],
 };
 

@@ -10,30 +10,53 @@ import './MainLayout.css';
 export function MainLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { currentUser, switchUser, usuarios } = useApp();
+
+  const { currentUser } = useApp();
   const location = useLocation();
   const navigate = useNavigate();
 
   const allowed = ROLE_PERMISSIONS[currentUser?.rol] || [];
-  const hasAccess = allowed.some((route) =>
-    route === '/' ? location.pathname === '/' : location.pathname.startsWith(route)
-  );
+  const hasAccess = allowed.includes(location.pathname);
 
   return (
     <div className={`main-layout ${collapsed ? 'sidebar-collapsed' : ''}`}>
       <Sidebar
         collapsed={collapsed}
-        onToggleCollapse={() => setCollapsed((c) => !c)}
+        onToggleCollapse={() => setCollapsed((value) => !value)}
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
       />
+
       <div className="main-content-wrap">
         <Header onOpenMobileMenu={() => setMobileOpen(true)} />
+
         <main className="main-body">
+          <div
+            style={{
+              padding: '10px 14px',
+              marginBottom: 16,
+              border: '1px solid var(--border-light)',
+              borderRadius: 8,
+              fontSize: 12,
+              color: 'var(--text-secondary)',
+            }}
+          >
+            Autenticación conectada. Los módulos de negocio
+            todavía utilizan datos de demostración.
+          </div>
+
           {hasAccess ? (
             <Outlet />
           ) : (
-            <div className="card" style={{ maxWidth: 560, margin: '40px auto', padding: 32, textAlign: 'center' }}>
+            <div
+              className="card"
+              style={{
+                maxWidth: 560,
+                margin: '40px auto',
+                padding: 32,
+                textAlign: 'center',
+              }}
+            >
               <div
                 style={{
                   width: 56,
@@ -49,31 +72,29 @@ export function MainLayout() {
               >
                 <ShieldAlert size={28} />
               </div>
-              <h2 style={{ fontSize: 18, marginBottom: 8 }}>Acceso restringido en modo demostración</h2>
-              <p style={{ color: 'var(--text-secondary)', fontSize: 13.5, marginBottom: 18 }}>
-                El rol actual <strong>{ROLE_LABELS[currentUser?.rol]}</strong> no tiene acceso al módulo{' '}
-                <code>{location.pathname}</code> en esta simulación de permisos.
-                {currentUser?.rol === 'CLIENTE' &&
-                  ' La experiencia para clientes finales corresponde a la app móvil fuera de este portal administrativo.'}
+
+              <h2 style={{ fontSize: 18, marginBottom: 8 }}>
+                Acceso restringido
+              </h2>
+
+              <p
+                style={{
+                  color: 'var(--text-secondary)',
+                  fontSize: 13.5,
+                  marginBottom: 18,
+                }}
+              >
+                El rol <strong>{ROLE_LABELS[currentUser?.rol]}</strong>
+                {' '}no tiene acceso a este módulo.
               </p>
-              <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
-                {currentUser?.rol !== 'CLIENTE' ? (
-                  <button type="button" className="btn btn-primary" onClick={() => navigate('/')}>
-                    Ir al Dashboard
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => {
-                    const admin = usuarios.find((u) => u.rol === 'ADMINISTRADOR' && u.activo);
-                    if (admin) switchUser(admin.id);
-                    navigate('/');
-                  }}
-                >
-                  Cambiar a Administrador Demo
-                </button>
-              </div>
+
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => navigate('/')}
+              >
+                Ir al Dashboard
+              </button>
             </div>
           )}
         </main>

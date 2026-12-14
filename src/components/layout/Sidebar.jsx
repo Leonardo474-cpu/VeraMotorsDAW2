@@ -8,7 +8,7 @@ import './Sidebar.css';
 
 export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onCloseMobile }) {
   const { currentUser } = useApp();
-  const allowedRoutes = ROLE_PERMISSIONS[currentUser?.rol] || ROLE_PERMISSIONS.ADMINISTRADOR;
+  const allowedRoutes = ROLE_PERMISSIONS[currentUser?.rol] || [];
   const visibleItems = MENU_ITEMS.filter((item) => allowedRoutes.includes(item.path));
 
   return (
