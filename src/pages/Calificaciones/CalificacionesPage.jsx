@@ -1,317 +1,575 @@
-import { useMemo, useState } from 'react';
-import { MessageSquare, Search, Star, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { useEffect, useState } from 'react';
+
+import {
+  Star,
+  MessageSquare,
+  ThumbsUp,
+  Search,
+  Eye,
+  RefreshCw,
+} from 'lucide-react';
+
 import { useApp } from '../../context/AppContext';
-import { formatDate, getClienteNombre } from '../../utils/formatters';
-import { EmptyState } from '../../components/common/EmptyState';
-import { Pagination } from '../../components/common/Pagination';
+import { obtenerCalificacion } from '../../services/calificaciones.service';
 
-const STAR_COLOR = '#f59e0b';
+import {
+  StatCard,
+} from '../../components/common/StatCard';
 
-function Stars({ value, size = 16 }) {
-  return (
-    <div style={{ display: 'flex', gap: 2 }}>
-      {[1, 2, 3, 4, 5].map((n) => (
-        <Star
-          key={n}
-          size={size}
-          color={n <= value ? STAR_COLOR : '#cbd5e1'}
-          fill={n <= value ? STAR_COLOR : 'none'}
-        />
-      ))}
-    </div>
-  );
-}
+import {
+  EmptyState,
+} from '../../components/common/EmptyState';
 
-function SummaryCard({ icon: Icon, label, value, hint, bg, color }) {
-  return (
-    <div
-      className="card"
-      style={{ padding: 16, display: 'flex', alignItems: 'center', gap: 14 }}
-    >
-      <div
-        style={{
-          width: 44,
-          height: 44,
-          borderRadius: 12,
-          background: bg,
-          color,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          flexShrink: 0,
-        }}
-      >
-        <Icon size={22} />
-      </div>
-      <div>
-        <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>{label}</div>
-        <div style={{ fontSize: 24, fontWeight: 700, lineHeight: 1.2 }}>{value}</div>
-        <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{hint}</div>
-      </div>
-    </div>
-  );
-}
+import {
+  DataFeedback,
+} from '../../components/common/DataFeedback';
+
+import {
+  Modal,
+} from '../../components/modals/Modal';
+
+import {
+  RatingStars,
+} from '../../components/feedback/RatingStars';
+
+import {
+  formatDate,
+  getClienteNombre,
+} from '../../utils/formatters';
 
 export function CalificacionesPage() {
-  const { calificaciones, clientes, ods } = useApp();
+  const {
+    calificaciones,
+    clientes,
+    ods,
+    loadingData,
+    dataErrors,
+    loadBusinessData,
+  } = useApp();
 
   const [search, setSearch] = useState('');
-  const [filterPuntos, setFilterPuntos] = useState('Todas');
-  const [page, setPage] = useState(1);
-  const pageSize = 6;
 
-  const stats = useMemo(() => {
-    const total = calificaciones.length;
-    const suma = calificaciones.reduce((acc, c) => acc + c.puntuacion, 0);
-    const promedio = total ? suma / total : 0;
-    const satisfechos = calificaciones.filter((c) => c.puntuacion >= 4).length;
-    const bajas = calificaciones.filter((c) => c.puntuacion <= 2).length;
-    const distribucion = [5, 4, 3, 2, 1].map((n) => ({
-      estrellas: n,
-      cantidad: calificaciones.filter((c) => c.puntuacion === n).length,
-    }));
-    return {
-      total,
-      promedio,
-      satisfechos,
-      bajas,
-      porcentajeSatisfechos: total ? Math.round((satisfechos / total) * 100) : 0,
-      distribucion,
-    };
-  }, [calificaciones]);
+  const [filter, setFilter] = useState('');
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return calificaciones.filter((c) => {
-      if (filterPuntos !== 'Todas' && c.puntuacion !== Number(filterPuntos)) return false;
-      if (!q) return true;
-      const cliente = clientes.find((cl) => cl.id === c.clienteId);
-      const nombre = cliente ? getClienteNombre(cliente).toLowerCase() : '';
-      return nombre.includes(q) || (c.comentario || '').toLowerCase().includes(q);
-    });
-  }, [calificaciones, clientes, search, filterPuntos]);
+  const [selectedId, setSelectedId] =
+    useState(null);
 
-  const paginated = useMemo(() => {
-    const start = (page - 1) * pageSize;
-    return filtered.slice(start, start + pageSize);
-  }, [filtered, page]);
+  const total = calificaciones.length;
+
+  const average = total > 0
+    ? (
+        calificaciones.reduce(
+          (sum, item) =>
+            sum + item.puntuacion,
+          0,
+        ) / total
+      ).toFixed(1)
+    : '—';
+
+  const positive = calificaciones.filter(
+    (item) => item.puntuacion >= 4,
+  ).length;
+
+  const satisfaction = total > 0
+    ? `${Math.round(positive / total * 100)}%`
+    : '—';
+
+  const comments = calificaciones.filter(
+    (item) => Boolean(item.comentario.trim()),
+  ).length;
+
+  const distribution = [5, 4, 3, 2, 1].map(
+    (score) => {
+      const count = calificaciones.filter(
+        (item) =>
+          item.puntuacion === score,
+      ).length;
+
+      return {
+        score,
+        count,
+        percentage: total > 0
+          ? count / total * 100
+          : 0,
+      };
+    },
+  );
+
+  const filtered = calificaciones.filter(
+    (item) => {
+      const query = search.trim().toLowerCase();
+
+      const client = clientes.find(
+        (value) =>
+          value.id === item.clienteId,
+      );
+
+      const order = ods.find(
+        (value) =>
+          value.id === item.odsId,
+      );
+
+      return (
+        (
+          !filter ||
+          item.puntuacion === Number(filter)
+        ) &&
+        (
+          !query ||
+          item.comentario.toLowerCase()
+            .includes(query) ||
+          getClienteNombre(client)
+            .toLowerCase()
+            .includes(query) ||
+          order?.codigo.toLowerCase()
+            .includes(query)
+        )
+      );
+    },
+  );
 
   return (
     <div className="page-container">
       <div className="page-header">
         <div>
-          <h2 className="page-title">Calificaciones de Clientes</h2>
+          <h2 className="page-title">
+            Calificaciones de clientes
+          </h2>
+
           <p className="page-description">
-            Opiniones y puntuaciones que los clientes dejan desde la app móvil
+            Evaluación de los servicios realizados
           </p>
         </div>
-      </div>
 
-      {/* Tarjetas resumen */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-          gap: 14,
-          marginBottom: 16,
-        }}
-      >
-        <SummaryCard
-          icon={Star}
-          label="Promedio general"
-          value={stats.promedio.toFixed(1)}
-          hint="sobre 5 estrellas"
-          bg="#fef3c7"
-          color="#d97706"
-        />
-        <SummaryCard
-          icon={MessageSquare}
-          label="Total de calificaciones"
-          value={stats.total}
-          hint="recibidas en total"
-          bg="#eff6ff"
-          color="#2563eb"
-        />
-        <SummaryCard
-          icon={ThumbsUp}
-          label="Clientes satisfechos"
-          value={`${stats.porcentajeSatisfechos}%`}
-          hint="calificaron 4 o 5 estrellas"
-          bg="#dcfce7"
-          color="#16a34a"
-        />
-        <SummaryCard
-          icon={ThumbsDown}
-          label="Calificaciones bajas"
-          value={stats.bajas}
-          hint="1 o 2 estrellas"
-          bg="#fee2e2"
-          color="#dc2626"
-        />
-      </div>
-
-      {/* Distribución por estrellas */}
-      <div className="card" style={{ padding: 18, marginBottom: 16 }}>
-        <h4 style={{ fontSize: 14, fontWeight: 700, marginBottom: 12 }}>
-          Distribución por estrellas
-        </h4>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {stats.distribucion.map((d) => {
-            const pct = stats.total ? (d.cantidad / stats.total) * 100 : 0;
-            return (
-              <div key={d.estrellas} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ width: 44, fontSize: 13, fontWeight: 600 }}>
-                  {d.estrellas} ★
-                </span>
-                <div
-                  style={{
-                    flex: 1,
-                    height: 10,
-                    borderRadius: 999,
-                    background: '#e2e8f0',
-                    overflow: 'hidden',
-                  }}
-                >
-                  <div
-                    style={{
-                      width: `${pct}%`,
-                      height: '100%',
-                      borderRadius: 999,
-                      background: STAR_COLOR,
-                    }}
-                  />
-                </div>
-                <span style={{ width: 28, fontSize: 12.5, color: 'var(--text-muted)' }}>
-                  {d.cantidad}
-                </span>
-              </div>
-            );
-          })}
+        <div className="page-actions">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={loadingData}
+            onClick={() =>
+              void loadBusinessData()
+            }
+          >
+            <RefreshCw size={15} />
+            Actualizar
+          </button>
         </div>
       </div>
 
-      {/* Listado */}
-      <div className="card">
-        <div className="toolbar">
-          <div className="toolbar-filters">
-            <div className="search-input-wrap">
-              <Search size={15} />
-              <input
-                type="text"
-                className="form-control"
-                placeholder="Buscar por cliente o comentario..."
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setPage(1);
-                }}
-              />
-            </div>
-            <select
-              className="form-control"
-              style={{ width: 'auto', minWidth: 190 }}
-              value={filterPuntos}
-              onChange={(e) => {
-                setFilterPuntos(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="Todas">Todas las puntuaciones</option>
-              {[5, 4, 3, 2, 1].map((n) => (
-                <option key={n} value={n}>
-                  {n} estrella{n === 1 ? '' : 's'}
-                </option>
-              ))}
-            </select>
+      <DataFeedback
+        loading={loadingData}
+        error={dataErrors?.calificaciones}
+        onRetry={loadBusinessData}
+      />
+
+      {!loadingData &&
+        !dataErrors?.calificaciones && (
+        <>
+          <div className="kpi-grid">
+            <StatCard
+              label="Calificación promedio"
+              value={average}
+              sub="Escala de 1 a 5"
+              icon={Star}
+              iconBg="#fefce8"
+              iconColor="#ca8a04"
+            />
+
+            <StatCard
+              label="Total de valoraciones"
+              value={total}
+              sub="Calificaciones registradas"
+              icon={MessageSquare}
+              iconBg="#eff6ff"
+              iconColor="#2563eb"
+            />
+
+            <StatCard
+              label="Valoraciones positivas"
+              value={satisfaction}
+              sub="4 o 5 estrellas"
+              icon={ThumbsUp}
+              iconBg="#f0fdf4"
+              iconColor="#16a34a"
+            />
+
+            <StatCard
+              label="Comentarios recibidos"
+              value={comments}
+              sub="Valoraciones con comentarios"
+              icon={MessageSquare}
+              iconBg="#eff6ff"
+              iconColor="#2563eb"
+            />
           </div>
-          <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-            Total: <strong>{filtered.length}</strong> calificación(es)
-          </span>
-        </div>
 
-        {paginated.length === 0 ? (
-          <EmptyState
-            icon={Star}
-            title="No se encontraron calificaciones"
-            description="Prueba con otro término de búsqueda o cambia el filtro."
-          />
-        ) : (
-          <>
+          <div
+            className="card"
+            style={{ marginBottom: 18 }}
+          >
+            <div className="card-header">
+              <div>
+                <h3 className="card-title">
+                  Distribución de calificaciones
+                </h3>
+
+                <p className="card-subtitle">
+                  Valoraciones reales por puntuación
+                </p>
+              </div>
+            </div>
+
             <div
+              className="card-body"
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
-                gap: 14,
-                padding: 16,
+                gap: 12,
               }}
             >
-              {paginated.map((c) => {
-                const cliente = clientes.find((cl) => cl.id === c.clienteId);
-                const orden = ods.find((o) => o.id === c.odsId);
-                const nombre = cliente ? getClienteNombre(cliente) : 'Cliente';
-                return (
-                  <div
-                    key={c.id}
+              {distribution.map((item) => (
+                <div
+                  key={item.score}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 14,
+                  }}
+                >
+                  <span
                     style={{
-                      border: '1px solid var(--border-light)',
-                      borderRadius: 12,
-                      padding: 16,
                       display: 'flex',
-                      flexDirection: 'column',
-                      gap: 10,
+                      alignItems: 'center',
+                      gap: 5,
+                      width: 35,
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <div
-                        style={{
-                          width: 38,
-                          height: 38,
-                          borderRadius: '50%',
-                          background: '#eff6ff',
-                          color: '#2563eb',
-                          fontWeight: 700,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          flexShrink: 0,
-                        }}
-                      >
-                        {nombre.charAt(0).toUpperCase()}
-                      </div>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontWeight: 600 }}>{nombre}</div>
-                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                          {orden ? orden.codigo : 'Sin ODS'} • {formatDate(c.fecha)}
-                        </div>
-                      </div>
-                      <strong style={{ fontSize: 18 }}>{c.puntuacion}.0</strong>
-                    </div>
+                    {item.score}
 
-                    <Stars value={c.puntuacion} />
+                    <Star
+                      size={14}
+                      color="#eab308"
+                      fill="#eab308"
+                    />
+                  </span>
 
-                    <p
+                  <div
+                    style={{
+                      flex: 1,
+                      height: 12,
+                      borderRadius: 6,
+                      background: '#f1f5f9',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <div
                       style={{
-                        fontSize: 13.5,
-                        color: 'var(--text-secondary)',
-                        margin: 0,
-                        fontStyle: 'italic',
+                        width:
+                          `${item.percentage}%`,
+                        height: '100%',
+                        background: '#eab308',
+                        borderRadius: 6,
                       }}
-                    >
-                      “{c.comentario || 'Sin comentario'}”
-                    </p>
+                    />
                   </div>
-                );
-              })}
+
+                  <span
+                    style={{
+                      minWidth: 80,
+                      textAlign: 'right',
+                      fontSize: 12,
+                    }}
+                  >
+                    {item.count}
+                    {' · '}
+                    {Math.round(item.percentage)}%
+                  </span>
+                </div>
+              ))}
+
+              {total === 0 && (
+                <p
+                  style={{
+                    fontSize: 13,
+                    color: 'var(--text-muted)',
+                  }}
+                >
+                  Todavía no se han registrado
+                  calificaciones.
+                </p>
+              )}
             </div>
-            <Pagination
-              totalItems={filtered.length}
-              pageSize={pageSize}
-              currentPage={page}
-              onPageChange={setPage}
-            />
-          </>
-        )}
-      </div>
+          </div>
+
+          <div className="card">
+            <div className="toolbar">
+              <div className="toolbar-filters">
+                <div className="search-input-wrap">
+                  <Search size={15} />
+
+                  <input
+                    className="form-control"
+                    placeholder="Buscar cliente, orden o comentario..."
+                    value={search}
+                    onChange={(event) =>
+                      setSearch(event.target.value)
+                    }
+                  />
+                </div>
+
+                <select
+                  className="form-control"
+                  value={filter}
+                  onChange={(event) =>
+                    setFilter(event.target.value)
+                  }
+                >
+                  <option value="">
+                    Todas las puntuaciones
+                  </option>
+
+                  {[5, 4, 3, 2, 1].map((score) => (
+                    <option
+                      key={score}
+                      value={score}
+                    >
+                      {score}
+                      {' '}
+                      {score === 1
+                        ? 'estrella'
+                        : 'estrellas'}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {filtered.length === 0 ? (
+              <EmptyState
+                icon={Star}
+                title="No hay calificaciones"
+                description="No se encontraron valoraciones registradas."
+              />
+            ) : (
+              <div className="table-responsive">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Cliente</th>
+                      <th>Orden de servicio</th>
+                      <th>Puntuación</th>
+                      <th>Comentario</th>
+                      <th>Fecha</th>
+                      <th>Acciones</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {filtered.map((item) => {
+                      const client = clientes.find(
+                        (value) =>
+                          value.id === item.clienteId,
+                      );
+
+                      const order = ods.find(
+                        (value) =>
+                          value.id === item.odsId,
+                      );
+
+                      return (
+                        <tr key={item.id}>
+                          <td>
+                            {getClienteNombre(client)}
+                          </td>
+
+                          <td>
+                            {order?.codigo ||
+                              'Orden asociada'}
+                          </td>
+
+                          <td>
+                            <RatingStars
+                              value={item.puntuacion}
+                            />
+                          </td>
+
+                          <td
+                            style={{ maxWidth: 280 }}
+                          >
+                            <div
+                              style={{
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                                maxWidth: 280,
+                              }}
+                            >
+                              {item.comentario ||
+                                'Sin comentario'}
+                            </div>
+                          </td>
+
+                          <td>
+                            {formatDate(item.fecha)}
+                          </td>
+
+                          <td>
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              title="Ver calificación"
+                              onClick={() =>
+                                setSelectedId(item.id)
+                              }
+                            >
+                              <Eye size={15} />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {selectedId && (
+        <RatingDetailModal
+          key={selectedId}
+          ratingId={selectedId}
+          onClose={() => setSelectedId(null)}
+        />
+      )}
     </div>
+  );
+}
+
+function RatingDetailModal({ ratingId, onClose }) {
+  const { clientes, ods } = useApp();
+  const [selected, setSelected] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+
+    obtenerCalificacion(ratingId)
+      .then((result) => {
+        if (active) setSelected(result);
+      })
+      .catch((failure) => {
+        if (active) setError(failure.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [ratingId, attempt]);
+
+  function retry() {
+    setError('');
+    setLoading(true);
+    setAttempt((value) => value + 1);
+  }
+
+  const selectedClient = clientes.find((item) => item.id === selected?.clienteId);
+  const selectedOrder = ods.find((item) => item.id === selected?.odsId);
+
+  return (
+    <Modal
+      isOpen
+      title="Detalle de calificación"
+      size="md"
+      onClose={onClose}
+      footer={
+        <button type="button" className="btn btn-secondary" onClick={onClose}>
+          Cerrar
+        </button>
+      }
+    >
+      <DataFeedback loading={loading} error={error} onRetry={retry} />
+
+      {!loading && !error && selected && (
+        <>
+          <div className="form-grid">
+            <div>
+              <label className="form-label">
+                Cliente
+              </label>
+
+              <div>
+                {getClienteNombre(selectedClient)}
+              </div>
+            </div>
+
+            <div>
+              <label className="form-label">
+                Orden
+              </label>
+
+              <div>
+                {selectedOrder?.codigo ||
+                  'Orden asociada'}
+              </div>
+            </div>
+
+            <div>
+              <label className="form-label">
+                Fecha
+              </label>
+
+              <div>
+                {formatDate(selected.fecha)}
+              </div>
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 8,
+              padding: 24,
+            }}
+          >
+            <strong style={{ fontSize: 32 }}>
+              {selected.puntuacion}/5
+            </strong>
+
+            <RatingStars
+              value={selected.puntuacion}
+              size={28}
+            />
+          </div>
+
+          <div
+            className="card"
+            style={{ padding: 16 }}
+          >
+            <strong>
+              Comentario del cliente
+            </strong>
+
+            <p
+              style={{
+                marginTop: 10,
+                whiteSpace: 'pre-wrap',
+                overflowWrap: 'anywhere',
+              }}
+            >
+              {selected.comentario ||
+                'El cliente no dejó comentarios.'}
+            </p>
+          </div>
+        </>
+      )}
+    </Modal>
   );
 }

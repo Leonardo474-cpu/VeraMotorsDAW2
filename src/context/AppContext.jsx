@@ -1,11 +1,4 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useState } from 'react';
-import {
-  INITIAL_ACTIVIDADES,
-  INITIAL_CALIFICACIONES,
-  INITIAL_RECLAMOS,
-} from '../data/initialData';
-import { getTodayISO } from '../utils/formatters';
-import { RECLAMO_NEXT_STATE } from '../utils/constants';
 import { useAuth } from './auth-context';
 import {
   listarClientes,
@@ -65,14 +58,16 @@ import {
   entregarRepuestoApi,
 } from '../services/entregas.service';
 
-const AppContext = createContext(null);
+import {
+  listarReclamos,
+  cambiarEstadoReclamo,
+} from '../services/reclamos.service';
 
-const nowTimestamp = () => {
-  const now = new Date();
-  const hh = String(now.getHours()).padStart(2, '0');
-  const mm = String(now.getMinutes()).padStart(2, '0');
-  return `${getTodayISO()}T${hh}:${mm}`;
-};
+import {
+  listarCalificaciones,
+} from '../services/calificaciones.service';
+
+const AppContext = createContext(null);
 
 const makeId = (prefix) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
@@ -87,9 +82,8 @@ const initialState = {
   movimientos: [],
   reservas: [],
   usuarios: [],
-  actividades: INITIAL_ACTIVIDADES,
-  reclamos: INITIAL_RECLAMOS,
-  calificaciones: INITIAL_CALIFICACIONES,
+  reclamos: [],
+  calificaciones: [],
 };
 
 function appReducer(state, action) {
@@ -98,12 +92,6 @@ function appReducer(state, action) {
       return {
         ...state,
         [action.collection]: action.payload,
-      };
-
-    case 'ADD_ACTIVIDAD':
-      return {
-        ...state,
-        actividades: [action.payload, ...state.actividades].slice(0, 60),
       };
 
     // CLIENTES
@@ -239,12 +227,25 @@ function appReducer(state, action) {
         usuarios: state.usuarios.map((u) => (u.id === action.payload.id ? { ...u, ...action.payload } : u)),
       };
 
-    // RECLAMOS
-    case 'UPDATE_RECLAMO':
+    case 'UPSERT_COMPLAINT': {
+      const item = action.payload;
+
+      const exists = state.reclamos.some(
+        (value) => value.id === item.id,
+      );
+
       return {
         ...state,
-        reclamos: state.reclamos.map((r) => (r.id === action.payload.id ? { ...r, ...action.payload } : r)),
+
+        reclamos: exists
+          ? state.reclamos.map((value) =>
+              value.id === item.id
+                ? item
+                : value,
+            )
+          : [item, ...state.reclamos],
       };
+    }
 
     default:
       return state;
@@ -282,6 +283,7 @@ export function AppProvider({ children }) {
       requests.push(
         ['clientes', listarClientes],
         ['citas', listarCitasPendientes],
+        ['reclamos', listarReclamos],
       );
     }
 
@@ -293,7 +295,10 @@ export function AppProvider({ children }) {
     }
 
     if (role === 'administrador') {
-      requests.push(['usuarios', listarUsuarios]);
+      requests.push(
+        ['usuarios', listarUsuarios],
+        ['calificaciones', listarCalificaciones],
+      );
     }
 
     if (role === 'jefe_taller') {
@@ -380,22 +385,6 @@ export function AppProvider({ children }) {
           }
         : null,
     [user],
-  );
-
-  const pushActividad = useCallback(
-    (tipo, descripcion, usuarioNombre) => {
-      dispatch({
-        type: 'ADD_ACTIVIDAD',
-        payload: {
-          id: makeId('act'),
-          fecha: nowTimestamp(),
-          tipo,
-          descripcion,
-          usuario: usuarioNombre || currentUser?.nombre || 'Sistema',
-        },
-      });
-    },
-    [currentUser]
   );
 
   // CLIENTES Y VEHICULOS
@@ -976,22 +965,30 @@ export function AppProvider({ children }) {
 
   // RECLAMOS
   const changeReclamoEstado = useCallback(
-    (id, nuevoEstado) => {
-      const existing = state.reclamos.find((r) => r.id === id);
-      if (!existing || existing.estado === nuevoEstado) return;
-      
-      if (RECLAMO_NEXT_STATE[existing.estado] !== nuevoEstado) {
-        notify(
-          'Cambio no permitido: el reclamo solo avanza de Pendiente a En proceso y luego a Atendido.',
-          'error'
+    async (id, estado) => {
+      try {
+        const item = await cambiarEstadoReclamo(
+          id,
+          estado,
         );
-        return;
+
+        dispatch({
+          type: 'UPSERT_COMPLAINT',
+          payload: item,
+        });
+
+        notify(
+          'Estado del reclamo actualizado.',
+          'success',
+        );
+
+        return item;
+      } catch (error) {
+        notify(error.message, 'error');
+        return null;
       }
-      dispatch({ type: 'UPDATE_RECLAMO', payload: { id, estado: nuevoEstado } });
-      pushActividad('Reclamo', `${existing.codigo} cambió a ${nuevoEstado}`);
-      notify(`${existing.codigo} actualizado a ${nuevoEstado}.`);
     },
-    [state.reclamos, notify, pushActividad]
+    [notify],
   );
 
   const value = {
