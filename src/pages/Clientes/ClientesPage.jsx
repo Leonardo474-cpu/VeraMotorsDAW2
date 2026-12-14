@@ -6,21 +6,20 @@ import {
   Eye,
   Plus,
   Search,
-  Trash2,
   User,
   Users,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { DOCUMENT_TYPES, ODS_STATE_BADGE, PERSON_TYPES } from '../../utils/constants';
+import { PERSON_TYPES } from '../../utils/constants';
 import { formatDate, getClienteNombre } from '../../utils/formatters';
 import { Badge } from '../../components/common/Badge';
+import { DataFeedback } from '../../components/common/DataFeedback';
 import { EmptyState } from '../../components/common/EmptyState';
 import { Pagination } from '../../components/common/Pagination';
 import { Modal } from '../../components/modals/Modal';
 
 const emptyForm = {
   tipoPersona: 'Persona natural',
-  tipoDocumento: 'DNI',
   numeroDocumento: '',
   nombres: '',
   apellidos: '',
@@ -34,11 +33,12 @@ export function ClientesPage() {
   const {
     clientes,
     vehiculos,
-    citas,
-    ods,
     addCliente,
     updateCliente,
-    deleteCliente,
+    loadingData,
+    dataErrors,
+    savingData,
+    loadBusinessData,
   } = useApp();
 
   const [search, setSearch] = useState('');
@@ -52,7 +52,6 @@ export function ClientesPage() {
   const [errors, setErrors] = useState({});
 
   const [detailCliente, setDetailCliente] = useState(null);
-  const [confirmDelete, setConfirmDelete] = useState(null);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -84,10 +83,9 @@ export function ClientesPage() {
     setEditingId(cli.id);
     setForm({
       tipoPersona: cli.tipoPersona,
-      tipoDocumento: cli.tipoDocumento,
       numeroDocumento: cli.numeroDocumento,
       nombres: cli.nombres || '',
-      apellidos: cli.apellidos || '',
+      apellidos: '',
       razonSocial: cli.razonSocial || '',
       telefono: cli.telefono || '',
       correo: cli.correo || '',
@@ -97,104 +95,74 @@ export function ClientesPage() {
     setFormOpen(true);
   };
 
-  
-const validate = () => {
-  const next = {};
+  const tipoDocumento = form.tipoPersona === 'Persona jurídica' ? 'RUC' : 'DNI';
 
-  // Validar número de documento
-  if (!form.numeroDocumento.trim()) {
-    next.numeroDocumento = 'Ingrese el número de documento.';
-  } else if (
-    form.tipoDocumento === 'DNI' &&
-    !/^\d{8}$/.test(form.numeroDocumento.trim())
-  ) {
-    next.numeroDocumento = 'El DNI debe tener 8 dígitos.';
-  } else if (
-    form.tipoDocumento === 'RUC' &&
-    !/^\d{11}$/.test(form.numeroDocumento.trim())
-  ) {
-    next.numeroDocumento = 'El RUC debe tener 11 dígitos.';
-  }
+  const validate = () => {
+    const next = {};
 
-  // Validar nombres y apellidos
-  const textoRegex = /^[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s'-]+$/;
+    if (!editingId) {
+      const documento = form.numeroDocumento.trim();
 
-  if (form.tipoPersona === 'Persona natural') {
-    if (!form.nombres.trim()) {
-      next.nombres = 'Ingrese los nombres.';
-    } else if (!textoRegex.test(form.nombres.trim())) {
-      next.nombres = 'Los nombres no deben contener números ni caracteres especiales.';
+      if (!documento) {
+        next.numeroDocumento = 'Ingrese el número de documento.';
+      } else if (tipoDocumento === 'DNI' && !/^\d{8}$/.test(documento)) {
+        next.numeroDocumento = 'El DNI debe tener 8 dígitos.';
+      } else if (tipoDocumento === 'RUC' && !/^\d{11}$/.test(documento)) {
+        next.numeroDocumento = 'El RUC debe tener 11 dígitos.';
+      }
     }
 
-    if (!form.apellidos.trim()) {
-      next.apellidos = 'Ingrese los apellidos.';
-    } else if (!textoRegex.test(form.apellidos.trim())) {
-      next.apellidos = 'Los apellidos no deben contener números ni caracteres especiales.';
-    }
-  } else {
-    if (!form.razonSocial.trim()) {
+    // Validar nombre completo o razón social
+    const textoRegex = /^[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s'-]+$/;
+
+    if (form.tipoPersona === 'Persona natural') {
+      if (!form.nombres.trim()) {
+        next.nombres = 'Ingrese los nombres y apellidos.';
+      } else if (!textoRegex.test(form.nombres.trim())) {
+        next.nombres = 'Los nombres y apellidos no deben contener números ni caracteres especiales.';
+      }
+    } else if (!form.razonSocial.trim()) {
       next.razonSocial = 'Ingrese la razón social.';
     }
-  }
 
-  // Validar teléfono
-  if (!form.telefono.trim()) {
-    next.telefono = 'Ingrese un teléfono de contacto.';
-  } else if (!/^\d{9}$/.test(form.telefono.trim())) {
-    next.telefono = 'El teléfono debe contener exactamente 9 dígitos.';
-  }
-
-  // Validar correo electrónico
-  const correoRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-
-  if (form.correo.trim() && !correoRegex.test(form.correo.trim())) {
-    next.correo = 'Ingrese un correo válido. No se permiten caracteres especiales no válidos.';
-  }
-
-  setErrors(next);
-  return Object.keys(next).length === 0;
-};
-
-
-  const handleSave = (e) => {
-    e.preventDefault();
-    if (!validate()) return;
-
-    const payload = {
-      ...form,
-      nombres: form.tipoPersona === 'Persona natural' ? form.nombres.trim() : '',
-      apellidos: form.tipoPersona === 'Persona natural' ? form.apellidos.trim() : '',
-      razonSocial: form.tipoPersona === 'Persona jurídica' ? form.razonSocial.trim() : '',
-      numeroDocumento: form.numeroDocumento.trim(),
-      telefono: form.telefono.trim(),
-      correo: form.correo.trim(),
-      direccion: form.direccion.trim(),
-    };
-
-    if (editingId) {
-      updateCliente(editingId, payload);
-    } else {
-      addCliente(payload);
+    // Validar teléfono
+    if (form.telefono.trim() && !/^\d{9}$/.test(form.telefono.trim())) {
+      next.telefono = 'El teléfono debe contener exactamente 9 dígitos.';
     }
-    setFormOpen(false);
+
+    // Validar correo electrónico
+    const correoRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+
+    if (!editingId) {
+      const correo = form.correo.trim();
+
+      if (!correo) {
+        next.correo = 'Ingrese el correo electrónico.';
+      } else if (!correoRegex.test(correo)) {
+        next.correo = 'Ingrese un correo válido. No se permiten caracteres especiales no válidos.';
+      }
+    }
+
+    setErrors(next);
+    return Object.keys(next).length === 0;
   };
 
-  const hasOperations = (clienteId) => {
-    return (
-      vehiculos.some((v) => v.clienteId === clienteId) ||
-      citas.some((c) => c.clienteId === clienteId) ||
-      ods.some((o) => o.clienteId === clienteId)
-    );
+  const handleSave = async (e) => {
+    e.preventDefault();
+    if (savingData || !validate()) return;
+
+    const result = editingId
+      ? await updateCliente(editingId, form)
+      : await addCliente(form);
+
+    if (result) {
+      setFormOpen(false);
+    }
   };
 
   const detailVehiculos = detailCliente
     ? vehiculos.filter((v) => v.clienteId === detailCliente.id)
     : [];
-  const detailOds = detailCliente
-    ? ods.filter((o) => o.clienteId === detailCliente.id)
-    : [];
-
-  
 
   return (
     <div className="page-container">
@@ -211,6 +179,12 @@ const validate = () => {
           </button>
         </div>
       </div>
+
+      <DataFeedback
+        loading={loadingData}
+        error={dataErrors.clientes}
+        onRetry={loadBusinessData}
+      />
 
       <div className="card">
         <div className="toolbar">
@@ -279,7 +253,6 @@ const validate = () => {
                 <tbody>
                   {paginated.map((c) => {
                     const countVeh = vehiculos.filter((v) => v.clienteId === c.id).length;
-                    const linked = hasOperations(c.id);
                     return (
                       <tr key={c.id}>
                         <td>
@@ -355,24 +328,6 @@ const validate = () => {
                             >
                               <Edit2 size={15} />
                             </button>
-                            <button
-                              type="button"
-                              className="icon-btn danger"
-                              title={
-                                linked
-                                  ? 'No eliminable: tiene vehículos, citas u ODS asociadas'
-                                  : 'Eliminar cliente de prueba'
-                              }
-                              onClick={() => {
-                                if (linked) {
-                                  deleteCliente(c.id);
-                                } else {
-                                  setConfirmDelete(c);
-                                }
-                              }}
-                            >
-                              <Trash2 size={15} />
-                            </button>
                           </div>
                         </td>
                       </tr>
@@ -403,8 +358,8 @@ const validate = () => {
             <button type="button" className="btn btn-secondary" onClick={() => setFormOpen(false)}>
               Cancelar
             </button>
-            <button type="submit" form="cliente-form" className="btn btn-primary">
-              {editingId ? 'Guardar cambios' : 'Registrar cliente'}
+            <button type="submit" form="cliente-form" className="btn btn-primary" disabled={savingData}>
+              {savingData ? 'Guardando...' : editingId ? 'Guardar cambios' : 'Registrar cliente'}
             </button>
           </>
         }
@@ -420,13 +375,9 @@ const validate = () => {
                 <select
                   className="form-control"
                   value={form.tipoPersona}
+                  disabled={Boolean(editingId)}
                   onChange={(e) => {
-                    const tp = e.target.value;
-                    setForm((prev) => ({
-                      ...prev,
-                      tipoPersona: tp,
-                      tipoDocumento: tp === 'Persona jurídica' ? 'RUC' : 'DNI',
-                    }));
+                    setForm({ ...form, tipoPersona: e.target.value });
                     setErrors({});
                   }}
                 >
@@ -438,33 +389,17 @@ const validate = () => {
                 </select>
               </div>
 
-              <div className="form-group">
-                <label className="form-label">
-                  Tipo de documento <span className="required">*</span>
-                </label>
-                <select
-                  className="form-control"
-                  value={form.tipoDocumento}
-                  onChange={(e) => setForm({ ...form, tipoDocumento: e.target.value })}
-                >
-                  {DOCUMENT_TYPES.map((d) => (
-                    <option key={d} value={d}>
-                      {d}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
               <div className="form-group full">
                 <label className="form-label">
-                  Número de documento <span className="required">*</span>
+                  Número de documento ({tipoDocumento}) <span className="required">*</span>
                 </label>
                 <input
                   type="text"
                   className={`form-control ${errors.numeroDocumento ? 'has-error' : ''}`}
-                  placeholder={form.tipoDocumento === 'RUC' ? '11 dígitos' : 'Número de documento'}
+                  placeholder={tipoDocumento === 'RUC' ? '11 dígitos' : '8 dígitos'}
                   value={form.numeroDocumento}
-                  maxLength={form.tipoDocumento === 'RUC' ? 11 : 8}
+                  disabled={Boolean(editingId)}
+                  maxLength={tipoDocumento === 'RUC' ? 11 : 8}
                   onChange={(e) => setForm({ ...form, numeroDocumento: e.target.value })}
                 />
                 {errors.numeroDocumento && (
@@ -473,32 +408,18 @@ const validate = () => {
               </div>
 
               {form.tipoPersona === 'Persona natural' ? (
-                <>
-                  <div className="form-group">
-                    <label className="form-label">
-                      Nombres <span className="required">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      className={`form-control ${errors.nombres ? 'has-error' : ''}`}
-                      value={form.nombres}
-                      onChange={(e) => setForm({ ...form, nombres: e.target.value })}
-                    />
-                    {errors.nombres && <span className="form-error">{errors.nombres}</span>}
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label">
-                      Apellidos <span className="required">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      className={`form-control ${errors.apellidos ? 'has-error' : ''}`}
-                      value={form.apellidos}
-                      onChange={(e) => setForm({ ...form, apellidos: e.target.value })}
-                    />
-                    {errors.apellidos && <span className="form-error">{errors.apellidos}</span>}
-                  </div>
-                </>
+                <div className="form-group full">
+                  <label className="form-label">
+                    Nombres y apellidos <span className="required">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    className={`form-control ${errors.nombres ? 'has-error' : ''}`}
+                    value={form.nombres}
+                    onChange={(e) => setForm({ ...form, nombres: e.target.value })}
+                  />
+                  {errors.nombres && <span className="form-error">{errors.nombres}</span>}
+                </div>
               ) : (
                 <div className="form-group full">
                   <label className="form-label">
@@ -521,9 +442,7 @@ const validate = () => {
             <div className="form-section-title">Datos de Contacto</div>
             <div className="form-grid">
               <div className="form-group">
-                <label className="form-label">
-                  Teléfono <span className="required">*</span>
-                </label>
+                <label className="form-label">Teléfono</label>
                 <input
                   type="text"
                   className={`form-control ${errors.telefono ? 'has-error' : ''}`}
@@ -536,12 +455,15 @@ const validate = () => {
               </div>
 
               <div className="form-group">
-                <label className="form-label">Correo electrónico</label>
+                <label className="form-label">
+                  Correo electrónico {!editingId && <span className="required">*</span>}
+                </label>
                 <input
                   type="email"
                   className={`form-control ${errors.correo ? 'has-error' : ''}`}
                   placeholder="cliente@correo.com"
                   value={form.correo}
+                  disabled={Boolean(editingId)}
                   onChange={(e) => setForm({ ...form, correo: e.target.value })}
                 />
                 {errors.correo && <span className="form-error">{errors.correo}</span>}
@@ -616,7 +538,6 @@ const validate = () => {
                         <th>Placa</th>
                         <th>Marca / Modelo</th>
                         <th>Año</th>
-                        <th>Kilometraje</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -625,7 +546,6 @@ const validate = () => {
                           <td><strong>{v.placa}</strong></td>
                           <td>{v.marca} {v.modelo} ({v.color})</td>
                           <td>{v.año}</td>
-                          <td>{Number(v.kilometraje).toLocaleString()} km</td>
                         </tr>
                       ))}
                     </tbody>
@@ -636,70 +556,14 @@ const validate = () => {
 
             <div>
               <h4 style={{ fontSize: 13.5, fontWeight: 700, marginBottom: 8 }}>
-                Órdenes de servicio ({detailOds.length})
+                Órdenes de servicio
               </h4>
-              {detailOds.length === 0 ? (
-                <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-                  No registra órdenes de servicio todavía.
-                </div>
-              ) : (
-                <div className="table-responsive" style={{ border: '1px solid var(--border-light)', borderRadius: 8 }}>
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>Código</th>
-                        <th>Fecha</th>
-                        <th>Motivo</th>
-                        <th>Estado</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {detailOds.map((o) => (
-                        <tr key={o.id}>
-                          <td><strong>{o.codigo}</strong></td>
-                          <td>{formatDate(o.fechaRecepcion)}</td>
-                          <td>{o.motivoIngreso}</td>
-                          <td>
-                            <Badge variant={ODS_STATE_BADGE[o.estado]}>{o.estado}</Badge>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+              <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+                El historial de servicios estará disponible al integrar las órdenes de servicio.
+              </div>
             </div>
           </div>
         )}
-      </Modal>
-
-      {/* Delete Confirmation Modal */}
-      <Modal
-        isOpen={Boolean(confirmDelete)}
-        onClose={() => setConfirmDelete(null)}
-        title="Confirmar eliminación"
-        size="sm"
-        footer={
-          <>
-            <button type="button" className="btn btn-secondary" onClick={() => setConfirmDelete(null)}>
-              Cancelar
-            </button>
-            <button
-              type="button"
-              className="btn btn-danger"
-              onClick={() => {
-                deleteCliente(confirmDelete.id);
-                setConfirmDelete(null);
-              }}
-            >
-              Eliminar cliente
-            </button>
-          </>
-        }
-      >
-        <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
-          ¿Deseas eliminar al cliente <strong>{getClienteNombre(confirmDelete)}</strong>? Esta acción solo aplica a registros de prueba sin operaciones relacionadas.
-        </p>
       </Modal>
     </div>
   );

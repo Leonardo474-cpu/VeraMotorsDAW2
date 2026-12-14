@@ -1,9 +1,7 @@
-import { createContext, useCallback, useContext, useMemo, useReducer, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useState } from 'react';
 import {
   INITIAL_ACTIVIDADES,
   INITIAL_CALIFICACIONES,
-  INITIAL_CITAS,
-  INITIAL_CLIENTES,
   INITIAL_COTIZACIONES,
   INITIAL_MOVIMIENTOS,
   INITIAL_ODS,
@@ -11,11 +9,25 @@ import {
   INITIAL_RECLAMOS,
   INITIAL_RESERVAS,
   INITIAL_USERS,
-  INITIAL_VEHICULOS,
 } from '../data/initialData';
 import { getTodayISO, padCode } from '../utils/formatters';
 import { RECLAMO_NEXT_STATE } from '../utils/constants';
 import { useAuth } from './auth-context';
+import {
+  listarClientes,
+  registrarCliente,
+  editarCliente,
+} from '../services/clientes.service';
+
+import {
+  listarVehiculos,
+  registrarVehiculo,
+  editarVehiculo,
+} from '../services/vehiculos.service';
+
+import {
+  listarCitasPendientes,
+} from '../services/citas.service';
 
 const AppContext = createContext(null);
 
@@ -29,9 +41,9 @@ const nowTimestamp = () => {
 const makeId = (prefix) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
 const initialState = {
-  clientes: INITIAL_CLIENTES,
-  vehiculos: INITIAL_VEHICULOS,
-  citas: INITIAL_CITAS,
+  clientes: [],
+  vehiculos: [],
+  citas: [],
   ods: INITIAL_ODS,
   cotizaciones: INITIAL_COTIZACIONES,
   productos: INITIAL_PRODUCTOS,
@@ -47,6 +59,12 @@ const initialState = {
 
 function appReducer(state, action) {
   switch (action.type) {
+    case 'SET_COLLECTION':
+      return {
+        ...state,
+        [action.collection]: action.payload,
+      };
+
     case 'ADD_ACTIVIDAD':
       return {
         ...state,
@@ -171,6 +189,9 @@ function appReducer(state, action) {
 
 export function AppProvider({ children }) {
   const { user } = useAuth();
+  const [loadingData, setLoadingData] = useState(false);
+  const [dataErrors, setDataErrors] = useState({});
+  const [savingData, setSavingData] = useState(false);
   const [state, dispatch] = useReducer(appReducer, initialState);
   const [toasts, setToasts] = useState([]);
 
@@ -185,6 +206,65 @@ export function AppProvider({ children }) {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 3800);
   }, []);
+
+  const loadBusinessData = useCallback(async () => {
+    if (!user) return;
+
+    const role = user.rol_id;
+
+    const requests = [];
+
+    if (['administrador', 'recepcionista'].includes(role)) {
+      requests.push(
+        ['clientes', listarClientes],
+        ['citas', listarCitasPendientes],
+      );
+    }
+
+    if (
+      ['administrador', 'recepcionista', 'jefe_taller']
+        .includes(role)
+    ) {
+      requests.push(['vehiculos', listarVehiculos]);
+    }
+
+    setLoadingData(true);
+
+    try {
+      const results = await Promise.allSettled(
+        requests.map(async ([collection, loader]) => ({
+          collection,
+          items: await loader(),
+        })),
+      );
+
+      const errors = {};
+
+      results.forEach((result, index) => {
+        const [collection] = requests[index];
+
+        if (result.status === 'fulfilled') {
+          dispatch({
+            type: 'SET_COLLECTION',
+            collection,
+            payload: result.value.items,
+          });
+        } else {
+          errors[collection] =
+            result.reason?.message ||
+            'No se pudieron cargar los registros';
+        }
+      });
+
+      setDataErrors(errors);
+    } finally {
+      setLoadingData(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    void loadBusinessData();
+  }, [loadBusinessData]);
 
   const currentUser = useMemo(
     () =>
@@ -216,112 +296,158 @@ export function AppProvider({ children }) {
     [currentUser]
   );
 
-  // CLIENTES CRUD
+  // CLIENTES Y VEHICULOS
   const addCliente = useCallback(
-    (data) => {
-      const nuevo = {
-        ...data,
-        id: makeId('cli'),
-        fechaRegistro: getTodayISO(),
-      };
-      dispatch({ type: 'ADD_CLIENTE', payload: nuevo });
-      pushActividad('Cliente', `Nuevo cliente registrado (${data.tipoPersona === 'Persona jurídica' ? data.razonSocial : `${data.nombres} ${data.apellidos}`})`);
-      notify('Cliente registrado correctamente.');
-      return nuevo;
+    async (data) => {
+      if (savingData) return null;
+
+      setSavingData(true);
+
+      try {
+        const result = await registrarCliente(data);
+
+        dispatch({
+          type: 'ADD_CLIENTE',
+          payload: result.cliente,
+        });
+
+        if (result.credencialesEnviadas) {
+          notify('Cliente registrado y credenciales enviadas.');
+        } else {
+          notify(
+            'Cliente registrado. No se pudo confirmar el envío de credenciales.',
+            'warning',
+          );
+        }
+
+        return result.cliente;
+      } catch (error) {
+        notify(error.message, 'error');
+        return null;
+      } finally {
+        setSavingData(false);
+      }
     },
-    [notify, pushActividad]
+    [notify, savingData],
   );
 
   const updateCliente = useCallback(
-    (id, data) => {
-      dispatch({ type: 'UPDATE_CLIENTE', payload: { id, ...data } });
-      notify('Datos del cliente actualizados.');
-    },
-    [notify]
-  );
+    async (id, data) => {
+      if (savingData) return false;
 
-  const deleteCliente = useCallback(
-    (id) => {
-      const tieneVehiculos = state.vehiculos.some((v) => v.clienteId === id);
-      const tieneCitas = state.citas.some((c) => c.clienteId === id);
-      const tieneOds = state.ods.some((o) => o.clienteId === id);
-      if (tieneVehiculos || tieneCitas || tieneOds) {
-        notify('No se puede eliminar: el cliente tiene vehículos, citas u ODS asociadas.', 'error');
+      setSavingData(true);
+
+      try {
+        const cliente = await editarCliente(id, data);
+
+        dispatch({
+          type: 'UPDATE_CLIENTE',
+          payload: cliente,
+        });
+
+        notify('Datos del cliente actualizados.');
+
+        return true;
+      } catch (error) {
+        notify(error.message, 'error');
         return false;
+      } finally {
+        setSavingData(false);
       }
-      dispatch({ type: 'DELETE_CLIENTE', payload: id });
-      notify('Cliente de prueba eliminado.');
-      return true;
     },
-    [state.vehiculos, state.citas, state.ods, notify]
+    [notify, savingData],
   );
 
-  // VEHICULOS CRUD
+  const deleteCliente = useCallback(() => {
+    notify(
+      'La eliminación de clientes no está habilitada.',
+      'warning',
+    );
+
+    return false;
+  }, [notify]);
+
   const addVehiculo = useCallback(
-    (data) => {
-      const placaNorm = data.placa.trim().toUpperCase();
-      if (state.vehiculos.some((v) => v.placa.toUpperCase() === placaNorm)) {
-        notify(`Ya existe un vehículo registrado con la placa ${placaNorm}.`, 'error');
+    async (data) => {
+      if (savingData) return null;
+
+      setSavingData(true);
+
+      try {
+        const vehiculo = await registrarVehiculo(data);
+
+        dispatch({
+          type: 'ADD_VEHICULO',
+          payload: vehiculo,
+        });
+
+        notify('Vehículo registrado correctamente.');
+
+        return vehiculo;
+      } catch (error) {
+        notify(error.message, 'error');
         return null;
+      } finally {
+        setSavingData(false);
       }
-      const vinNorm = (data.vin || '').trim().toUpperCase();
-      if (
-        vinNorm &&
-        state.vehiculos.some((v) => (v.vin || '').trim().toUpperCase() === vinNorm)
-      ) {
-        notify(`Ya existe un vehículo registrado con el VIN / Chasis ${vinNorm}.`, 'error');
-        return null;
-      }
-      const nuevo = { ...data, placa: placaNorm, vin: vinNorm, id: makeId('veh') };
-      dispatch({ type: 'ADD_VEHICULO', payload: nuevo });
-      pushActividad('Vehículo', `Vehículo ${data.marca} ${data.modelo} (${placaNorm}) registrado`);
-      notify('Vehículo registrado correctamente.');
-      return nuevo;
     },
-    [state.vehiculos, notify, pushActividad]
+    [notify, savingData],
   );
 
   const updateVehiculo = useCallback(
-    (id, data) => {
-      const placaNorm = data.placa.trim().toUpperCase();
-      if (state.vehiculos.some((v) => v.id !== id && v.placa.toUpperCase() === placaNorm)) {
-        notify(`Otra unidad ya utiliza la placa ${placaNorm}.`, 'error');
+    async (id, data) => {
+      if (savingData) return false;
+
+      setSavingData(true);
+
+      try {
+        const vehiculo = await editarVehiculo(id, data);
+
+        dispatch({
+          type: 'UPDATE_VEHICULO',
+          payload: vehiculo,
+        });
+
+        notify('Vehículo actualizado correctamente.');
+
+        return true;
+      } catch (error) {
+        notify(error.message, 'error');
         return false;
+      } finally {
+        setSavingData(false);
       }
-      dispatch({ type: 'UPDATE_VEHICULO', payload: { id, ...data, placa: placaNorm } });
-      notify('Vehículo actualizado correctamente.');
-      return true;
     },
-    [state.vehiculos, notify]
+    [notify, savingData],
   );
 
-  // CITAS CRUD
-  const addCita = useCallback(
-    (data) => {
-      const nueva = { ...data, id: makeId('cit') };
-      dispatch({ type: 'ADD_CITA', payload: nueva });
-      pushActividad('Cita', `Cita programada para el ${data.fecha} a las ${data.hora}`);
-      notify('Cita programada correctamente.');
-      return nueva;
-    },
-    [notify, pushActividad]
-  );
+  // CITAS
+  const addCita = useCallback(() => {
+    notify(
+      'Las citas se solicitan desde la aplicación móvil.',
+      'info',
+    );
 
-  const updateCita = useCallback(
-    (id, data) => {
-      dispatch({ type: 'UPDATE_CITA', payload: { id, ...data } });
-      notify('Cita actualizada.');
-    },
-    [notify]
-  );
+    return null;
+  }, [notify]);
 
-  const deleteCita = useCallback(
-    (id) => {
-      dispatch({ type: 'DELETE_CITA', payload: id });
-      notify('Cita eliminada.');
-    },
-    [notify]
-  );
+  const updateCita = useCallback(() => {
+    notify(
+      'La atención de citas se realizará mediante la recepción del vehículo.',
+      'info',
+    );
+
+    return false;
+  }, [notify]);
+
+  const deleteCita = useCallback(() => {
+    notify(
+      'La eliminación administrativa de citas no está habilitada.',
+      'warning',
+    );
+
+    return false;
+  }, [notify]);
 
   // ODS CRUD & WORKFLOW
   const addOds = useCallback(
@@ -1008,6 +1134,10 @@ export function AppProvider({ children }) {
     toasts,
     notify,
     removeToast,
+    loadingData,
+    dataErrors,
+    savingData,
+    loadBusinessData,
     addCliente,
     updateCliente,
     deleteCliente,

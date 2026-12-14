@@ -41,8 +41,8 @@ export function MainLayout() {
               color: 'var(--text-secondary)',
             }}
           >
-            Autenticación conectada. Los módulos de negocio
-            todavía utilizan datos de demostración.
+            Autenticación, clientes, vehículos y citas conectados.
+            Los demás módulos todavía utilizan datos de demostración.
           </div>
 
           {hasAccess ? (

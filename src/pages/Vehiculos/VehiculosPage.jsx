@@ -1,33 +1,36 @@
 import { useMemo, useState } from 'react';
 import { Car, Edit2, Eye, Plus, Search, User } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { ODS_STATE_BADGE } from '../../utils/constants';
-import { formatDate, formatNumber, getClienteNombre } from '../../utils/formatters';
-import { Badge } from '../../components/common/Badge';
+import { getClienteNombre } from '../../utils/formatters';
+import { DataFeedback } from '../../components/common/DataFeedback';
 import { EmptyState } from '../../components/common/EmptyState';
 import { Pagination } from '../../components/common/Pagination';
 import { Modal } from '../../components/modals/Modal';
 
 const emptyForm = {
   clienteId: '',
+  tipoVehiculo: '',
   placa: '',
   marca: '',
   modelo: '',
-  año: new Date().getFullYear(),
+  año: '',
   color: '',
   vin: '',
-  kilometraje: '',
 };
 
 export function VehiculosPage() {
   const {
     vehiculos,
     clientes,
-    ods,
-    usuarios,
+    currentUser,
+    loadingData,
+    dataErrors,
+    savingData,
+    loadBusinessData,
     addVehiculo,
     updateVehiculo,
   } = useApp();
+  const canEdit = ['ADMINISTRADOR', 'RECEPCIONISTA'].includes(currentUser?.rol);
 
   const [search, setSearch] = useState('');
   const [filterMarca, setFilterMarca] = useState('Todas');
@@ -81,13 +84,13 @@ export function VehiculosPage() {
     setEditingId(veh.id);
     setForm({
       clienteId: veh.clienteId,
+      tipoVehiculo: veh.tipoVehiculo,
       placa: veh.placa,
       marca: veh.marca,
       modelo: veh.modelo,
       año: veh.año,
       color: veh.color,
       vin: veh.vin || '',
-      kilometraje: veh.kilometraje,
     });
     setErrors({});
     setFormOpen(true);
@@ -100,19 +103,22 @@ export function VehiculosPage() {
     const vin = form.vin.trim().toUpperCase();
     const vinRegex = /^[A-HJ-NPR-Z0-9]{17}$/;
 
-    if (!form.clienteId) next.clienteId = 'Seleccione un cliente propietario existente.';
-    if (!placa) {
-      next.placa = 'Ingrese la placa del vehículo.';
-    } else if (!placaRegex.test(placa)) {
-      next.placa = 'Formato inválido. Utilice el formato ABC-123.';
+    if (!editingId) {
+      if (!form.clienteId) next.clienteId = 'Seleccione un cliente propietario existente.';
+      if (!placa) {
+        next.placa = 'Ingrese la placa del vehículo.';
+      } else if (!placaRegex.test(placa)) {
+        next.placa = 'Formato inválido. Utilice el formato ABC-123.';
+      }
+    }
+    if (!form.tipoVehiculo.trim()) {
+      next.tipoVehiculo = 'Ingrese el tipo de vehículo.';
     }
     if (!form.marca.trim()) next.marca = 'Ingrese la marca.';
     if (!form.modelo.trim()) next.modelo = 'Ingrese el modelo.';
-    if (!form.año || Number(form.año) < 1970 || Number(form.año) > 2030) {
-      next.año = 'Ingrese un año válido.';
-    }
-    if (form.kilometraje === '' || Number(form.kilometraje) < 0) {
-      next.kilometraje = 'Ingrese un kilometraje válido.';
+    const año = Number(form.año);
+    if (form.año !== '' && (!Number.isInteger(año) || año < 1900)) {
+      next.año = 'Ingrese un año entero mayor o igual a 1900.';
     }
     if (vin && !vinRegex.test(vin)) {
       next.vin = 'El VIN debe tener exactamente 17 caracteres alfanuméricos. No se permiten las letras I, O y Q.';
@@ -121,36 +127,33 @@ export function VehiculosPage() {
     return Object.keys(next).length === 0;
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
-    if (!validate()) return;
+    if (!canEdit || savingData || !validate()) return;
 
     const payload = {
       clienteId: form.clienteId,
+      tipoVehiculo: form.tipoVehiculo.trim(),
       placa: form.placa.trim().toUpperCase(),
       marca: form.marca.trim(),
       modelo: form.modelo.trim(),
-      año: Number(form.año),
-      color: form.color.trim() || 'No especificado',
+      año: form.año ? Number(form.año) : null,
+      color: form.color.trim(),
       vin: form.vin.trim().toUpperCase(),
-      kilometraje: Number(form.kilometraje),
     };
 
-    if (editingId) {
-      const ok = updateVehiculo(editingId, payload);
-      if (ok) setFormOpen(false);
-    } else {
-      const created = addVehiculo(payload);
-      if (created) setFormOpen(false);
+    const result = editingId
+      ? await updateVehiculo(editingId, payload)
+      : await addVehiculo(payload);
+
+    if (result) {
+      setFormOpen(false);
     }
   };
 
   const detailOwner = detailVehiculo
     ? clientes.find((c) => c.id === detailVehiculo.clienteId)
     : null;
-  const detailOds = detailVehiculo
-    ? ods.filter((o) => o.vehiculoId === detailVehiculo.id)
-    : [];
 
   return (
     <div className="page-container">
@@ -161,12 +164,20 @@ export function VehiculosPage() {
             Un mismo cliente puede tener múltiples unidades asociadas a su historial
           </p>
         </div>
-        <div className="page-actions">
-          <button type="button" className="btn btn-primary" onClick={openCreate}>
-            <Plus size={16} /> Registrar Vehículo
-          </button>
-        </div>
+        {canEdit && (
+          <div className="page-actions">
+            <button type="button" className="btn btn-primary" onClick={openCreate}>
+              <Plus size={16} /> Registrar Vehículo
+            </button>
+          </div>
+        )}
       </div>
+
+      <DataFeedback
+        loading={loadingData}
+        error={dataErrors.vehiculos}
+        onRetry={loadBusinessData}
+      />
 
       <div className="card">
         <div className="toolbar">
@@ -211,7 +222,9 @@ export function VehiculosPage() {
           <EmptyState
             icon={Car}
             title="No se encontraron vehículos"
-            description="Ajusta los filtros o registra una nueva unidad vinculada a un cliente."
+            description={canEdit
+              ? 'Ajusta los filtros o registra una nueva unidad vinculada a un cliente.'
+              : 'Ajusta los filtros de búsqueda.'}
           />
         ) : (
           <>
@@ -223,15 +236,13 @@ export function VehiculosPage() {
                     <th>Vehículo</th>
                     <th>Propietario</th>
                     <th>Año / Color</th>
-                    <th>Kilometraje</th>
-                    <th>ODS</th>
+                    <th>Tipo de vehículo</th>
                     <th>Acciones</th>
                   </tr>
                 </thead>
                 <tbody>
                   {paginated.map((v) => {
                     const owner = clientes.find((c) => c.id === v.clienteId);
-                    const odsCount = ods.filter((o) => o.vehiculoId === v.id).length;
                     return (
                       <tr key={v.id}>
                         <td>
@@ -261,22 +272,17 @@ export function VehiculosPage() {
                         <td>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                             <User size={14} color="#64748b" />
-                            <span style={{ fontWeight: 500 }}>{getClienteNombre(owner)}</span>
+                            <span style={{ fontWeight: 500 }}>{owner ? getClienteNombre(owner) : '—'}</span>
                           </div>
                           <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                            {owner?.tipoDocumento}: {owner?.numeroDocumento}
+                            {owner && `${owner.tipoDocumento}: ${owner.numeroDocumento}`}
                           </div>
                         </td>
                         <td>
                           <div>{v.año}</div>
                           <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{v.color}</div>
                         </td>
-                        <td>{formatNumber(v.kilometraje)} km</td>
-                        <td>
-                          <Badge variant={odsCount > 0 ? 'badge-blue' : 'badge-slate'}>
-                            {odsCount} ODS
-                          </Badge>
-                        </td>
+                        <td>{v.tipoVehiculo}</td>
                         <td>
                           <div className="table-actions">
                             <button
@@ -287,14 +293,16 @@ export function VehiculosPage() {
                             >
                               <Eye size={16} />
                             </button>
-                            <button
-                              type="button"
-                              className="icon-btn"
-                              title="Editar vehículo"
-                              onClick={() => openEdit(v)}
-                            >
-                              <Edit2 size={15} />
-                            </button>
+                            {canEdit && (
+                              <button
+                                type="button"
+                                className="icon-btn"
+                                title="Editar vehículo"
+                                onClick={() => openEdit(v)}
+                              >
+                                <Edit2 size={15} />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -325,8 +333,8 @@ export function VehiculosPage() {
             <button type="button" className="btn btn-secondary" onClick={() => setFormOpen(false)}>
               Cancelar
             </button>
-            <button type="submit" form="vehiculo-form" className="btn btn-primary">
-              {editingId ? 'Guardar cambios' : 'Registrar vehículo'}
+            <button type="submit" form="vehiculo-form" className="btn btn-primary" disabled={savingData}>
+              {savingData ? 'Guardando...' : editingId ? 'Guardar cambios' : 'Registrar vehículo'}
             </button>
           </>
         }
@@ -341,6 +349,7 @@ export function VehiculosPage() {
               <select
                 className={`form-control ${errors.clienteId ? 'has-error' : ''}`}
                 value={form.clienteId}
+                disabled={Boolean(editingId)}
                 onChange={(e) => setForm({ ...form, clienteId: e.target.value })}
               >
                 <option value="">-- Seleccione un cliente existente --</option>
@@ -369,6 +378,7 @@ export function VehiculosPage() {
                   className={`form-control ${errors.placa ? 'has-error' : ''}`}
                   placeholder="ABC-123"
                   value={form.placa}
+                  disabled={Boolean(editingId)}
                   maxLength={7}
                   onChange={(e) => {
                     const caracteres = e.target.value
@@ -415,13 +425,12 @@ export function VehiculosPage() {
               </div>
 
               <div className="form-group">
-                <label className="form-label">
-                  Año <span className="required">*</span>
-                </label>
+                <label className="form-label">Año</label>
                 <input
                   type="number"
                   className={`form-control ${errors.año ? 'has-error' : ''}`}
                   value={form.año}
+                  min={1900}
                   onChange={(e) => setForm({ ...form, año: e.target.value })}
                 />
                 {errors.año && <span className="form-error">{errors.año}</span>}
@@ -440,16 +449,28 @@ export function VehiculosPage() {
 
               <div className="form-group">
                 <label className="form-label">
-                  Kilometraje actual <span className="required">*</span>
+                  Tipo de vehículo <span className="required">*</span>
                 </label>
+
                 <input
-                  type="number"
-                  className={`form-control ${errors.kilometraje ? 'has-error' : ''}`}
-                  placeholder="45000"
-                  value={form.kilometraje}
-                  onChange={(e) => setForm({ ...form, kilometraje: e.target.value })}
+                  type="text"
+                  className={`form-control ${errors.tipoVehiculo ? 'has-error' : ''}`}
+                  value={form.tipoVehiculo}
+                  maxLength={50}
+                  placeholder="Ej. Automóvil, camioneta"
+                  onChange={(event) =>
+                    setForm({
+                      ...form,
+                      tipoVehiculo: event.target.value,
+                    })
+                  }
                 />
-                {errors.kilometraje && <span className="form-error">{errors.kilometraje}</span>}
+
+                {errors.tipoVehiculo && (
+                  <span className="form-error">
+                    {errors.tipoVehiculo}
+                  </span>
+                )}
               </div>
 
               <div className="form-group full">
@@ -502,12 +523,12 @@ export function VehiculosPage() {
             <div className="detail-grid">
               <div className="detail-item">
                 <div className="detail-item-label">Propietario</div>
-                <div className="detail-item-value">{getClienteNombre(detailOwner)}</div>
+                <div className="detail-item-value">{detailOwner ? getClienteNombre(detailOwner) : '—'}</div>
               </div>
               <div className="detail-item">
                 <div className="detail-item-label">Contacto propietario</div>
                 <div className="detail-item-value">
-                  {detailOwner?.telefono} • {detailOwner?.correo || 'Sin correo'}
+                  {detailOwner ? [detailOwner.telefono, detailOwner.correo].filter(Boolean).join(' • ') || '—' : '—'}
                 </div>
               </div>
               <div className="detail-item">
@@ -517,52 +538,20 @@ export function VehiculosPage() {
                 </div>
               </div>
               <div className="detail-item">
-                <div className="detail-item-label">Kilometraje / VIN</div>
+                <div className="detail-item-label">Tipo de vehículo / VIN</div>
                 <div className="detail-item-value">
-                  {formatNumber(detailVehiculo.kilometraje)} km • {detailVehiculo.vin || '—'}
+                  {detailVehiculo.tipoVehiculo} • {detailVehiculo.vin || '—'}
                 </div>
               </div>
             </div>
 
             <div>
               <h4 style={{ fontSize: 13.5, fontWeight: 700, marginBottom: 8 }}>
-                Historial de ODS asociadas ({detailOds.length})
+                Historial de órdenes de servicio
               </h4>
-              {detailOds.length === 0 ? (
-                <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-                  Esta unidad no registra órdenes de servicio todavía.
-                </div>
-              ) : (
-                <div className="table-responsive" style={{ border: '1px solid var(--border-light)', borderRadius: 8 }}>
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>Orden</th>
-                        <th>Recepción</th>
-                        <th>Motivo</th>
-                        <th>Técnico</th>
-                        <th>Estado</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {detailOds.map((o) => {
-                        const tec = usuarios.find((u) => u.id === o.tecnicoId);
-                        return (
-                          <tr key={o.id}>
-                            <td><strong>{o.codigo}</strong></td>
-                            <td>{formatDate(o.fechaRecepcion)}</td>
-                            <td>{o.motivoIngreso}</td>
-                            <td>{tec?.nombre || 'Sin asignar'}</td>
-                            <td>
-                              <Badge variant={ODS_STATE_BADGE[o.estado]}>{o.estado}</Badge>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+              <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+                El historial de servicios estará disponible al integrar las órdenes de servicio.
+              </div>
             </div>
           </div>
         )}
