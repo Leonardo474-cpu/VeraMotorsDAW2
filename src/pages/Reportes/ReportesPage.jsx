@@ -1,394 +1,603 @@
-import { useMemo, useState } from 'react';
 import {
-  BarChart3,
-  Download,
-  Filter,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+
+import {
+  ClipboardList,
+  Car,
+  FileText,
   Package,
-  Wrench,
+  Download,
+  Search,
+  RefreshCw,
 } from 'lucide-react';
-import { useApp } from '../../context/AppContext';
-import { ORDER_LABELS, ORDER_STATES } from '../../utils/orderWorkflow';
+
 import {
-  addDaysISO,
-  exportToCsv,
+  useApp,
+} from '../../context/AppContext';
+
+import {
+  obtenerReporteOperativo,
+} from '../../services/reportes.service';
+
+import {
+  ORDER_STATES,
+  ORDER_LABELS,
+} from '../../utils/orderWorkflow';
+
+import {
+  getDefaultReportRange,
+  validateReportRange,
+  formatLimaDateTime,
+} from '../../utils/reportDates';
+
+import {
+  formatCurrency,
   formatDate,
-  getClienteNombre,
-  getTodayISO,
 } from '../../utils/formatters';
-import { Badge } from '../../components/common/Badge';
-import { OrderStatusBadge } from '../../components/orders/OrderStatusBadge';
-import { StatCard } from '../../components/common/StatCard';
-import { VerticalBarChart } from '../../components/charts/Charts';
 
-const limaDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Lima' });
+import {
+  getOrderChartData,
+  getDonutData,
+} from '../../utils/reportMetrics';
 
-function dateForFilter(value) {
-  if (!value) return '';
-  if (value.length === 10) return value;
+import {
+  getReportSections,
+  exportReportCsv,
+  exportOperationalReportPdf,
+} from '../../utils/operationalReportExport';
 
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '' : limaDate.format(date);
-}
+import {
+  StatCard,
+} from '../../components/common/StatCard';
+
+import {
+  DataFeedback,
+} from '../../components/common/DataFeedback';
+
+import {
+  VerticalBarChart,
+  DonutChart,
+} from '../../components/charts/Charts';
+
+import {
+  ReportDataTable,
+} from '../../components/reports/ReportDataTable';
+
+import '../Dashboard/DashboardPage.css';
+
+const TABS = [
+  ['productividad', 'Productividad'],
+  ['consumo', 'Consumo de repuestos'],
+  ['entregas', 'Entregas por técnico'],
+  ['ordenes', 'Órdenes de servicio'],
+  ['movimientos', 'Movimientos'],
+];
 
 export function ReportesPage() {
   const {
-    ods,
     clientes,
     vehiculos,
     usuarios,
     productos,
-    movimientos,
+    currentUser,
     notify,
   } = useApp();
 
-  const today = getTodayISO();
-  const [fechaInicio, setFechaInicio] = useState(addDaysISO(today, -30));
-  const [fechaFin, setFechaFin] = useState(today);
-  const [filterEstado, setFilterEstado] = useState('Todos');
-
-  const filteredOds = useMemo(() => {
-    return ods.filter((o) => {
-      if (filterEstado !== 'Todos' && o.estado !== filterEstado) return false;
-      const date = dateForFilter(o.fechaRecepcion);
-      if (fechaInicio && date < fechaInicio) return false;
-      if (fechaFin && date > fechaFin) return false;
-      return true;
-    });
-  }, [ods, filterEstado, fechaInicio, fechaFin]);
-
-  const filteredMovimientos = useMemo(() => {
-    return movimientos.filter((m) => {
-      const date = dateForFilter(m.fecha);
-      if (fechaInicio && date < fechaInicio) return false;
-      if (fechaFin && date > fechaFin) return false;
-      return true;
-    });
-  }, [movimientos, fechaInicio, fechaFin]);
-
-  const odsByEstado = useMemo(() => {
-    return ORDER_STATES.map((st) => ({
-      label: ORDER_LABELS[st],
-      shortLabel: st === 'CONTROL_CALIDAD' ? 'Calidad' : ORDER_LABELS[st],
-      value: filteredOds.filter((o) => o.estado === st).length,
-      color: '#2563eb',
-    }));
-  }, [filteredOds]);
-
-  const techProductivity = useMemo(() => {
-    const techs = usuarios.filter((u) => u.rol === 'TECNICO');
-    return techs.map((t) => {
-      const assigned = filteredOds.filter((o) => o.tecnicoId === t.id);
-      const completed = assigned.filter((o) =>
-        ['CONTROL_CALIDAD', 'ENTREGADO'].includes(o.estado)
-      ).length;
-      const inProgress = assigned.filter((o) =>
-        ['DIAGNOSTICO', 'PRESUPUESTO', 'EN_REPARACION'].includes(o.estado)
-      ).length;
-      const partsUsed = filteredMovimientos
-        .filter((m) => m.tipo === 'Salida' && m.tecnicoId === t.id)
-        .reduce((acc, m) => acc + Number(m.cantidad || 0), 0);
-      return {
-        tecnico: t,
-        total: assigned.length,
-        completed,
-        inProgress,
-        partsUsed,
-      };
-    });
-  }, [usuarios, filteredOds, filteredMovimientos]);
-
-  const partsUsage = useMemo(() => {
-    const map = {};
-    filteredMovimientos
-      .filter((m) => m.tipo === 'Salida')
-      .forEach((m) => {
-        map[m.productoId] = (map[m.productoId] || 0) + Number(m.cantidad || 0);
-      });
-    return productos
-      .map((p) => ({
-        producto: p,
-        salidas: map[p.id] || 0,
-      }))
-      .sort((a, b) => b.salidas - a.salidas);
-  }, [productos, filteredMovimientos]);
-
-  const uniqueVehiclesCount = useMemo(
-    () => new Set(filteredOds.map((o) => o.vehiculoId)).size,
-    [filteredOds]
+  const [filters, setFilters] = useState(
+    getDefaultReportRange,
   );
 
-  const handleExportOdsCsv = () => {
-    const headers = [
-      'Codigo ODS',
-      'Fecha Recepcion',
-      'Cliente',
-      'Placa',
-      'Vehiculo',
-      'Tecnico',
-      'Estado',
-      'Motivo',
-    ];
-    const rows = filteredOds.map((o) => {
-      const cli = clientes.find((c) => c.id === o.clienteId);
-      const veh = vehiculos.find((v) => v.id === o.vehiculoId);
-      const tec = usuarios.find((u) => u.id === o.tecnicoId);
-      return [
-        o.codigo,
-        o.fechaRecepcion,
-        getClienteNombre(cli),
-        veh?.placa || '',
-        veh ? `${veh.marca} ${veh.modelo}` : '',
-        tec?.nombre || (o.tecnicoId ? '' : 'Sin asignar'),
-        ORDER_LABELS[o.estado] || o.estado,
-        o.motivoIngreso,
-      ];
-    });
-    exportToCsv(`veramotors_reporte_ods_${today}.csv`, headers, rows);
-    notify('Reporte CSV de ODS exportado.');
+  const [request, setRequest] = useState(
+    () => ({
+      ...filters,
+      attempt: 0,
+    }),
+  );
+
+  const [report, setReport] =
+    useState(null);
+
+  const [loading, setLoading] =
+    useState(true);
+
+  const [error, setError] =
+    useState('');
+
+  const [validationError, setValidationError] =
+    useState('');
+
+  const [tab, setTab] =
+    useState('productividad');
+
+  const [exporting, setExporting] =
+    useState(false);
+
+  const exportLock = useRef(false);
+
+  const canView =
+    currentUser?.rol === 'ADMINISTRADOR';
+
+  useEffect(() => {
+    if (!canView) return;
+
+    let active = true;
+
+    obtenerReporteOperativo({
+      inicio: request.inicio,
+      fin: request.fin,
+      estado: request.estado,
+    })
+      .then((result) => {
+        if (active) {
+          setReport(result);
+        }
+      })
+      .catch((failure) => {
+        if (active) {
+          setError(failure.message);
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [request, canView]);
+
+  function change(name, value) {
+    setFilters((previous) => ({
+      ...previous,
+      [name]: value,
+    }));
+
+    setValidationError('');
+  }
+
+  function consult(event) {
+    event.preventDefault();
+
+    const failure = validateReportRange(
+      filters,
+    );
+
+    if (failure) {
+      setValidationError(failure);
+      return;
+    }
+
+    setValidationError('');
+    setError('');
+    setLoading(true);
+    setReport(null);
+
+    setRequest((previous) => ({
+      ...filters,
+      attempt: previous.attempt + 1,
+    }));
+  }
+
+  function retry() {
+    setError('');
+    setLoading(true);
+
+    setRequest((previous) => ({
+      ...previous,
+      attempt: previous.attempt + 1,
+    }));
+  }
+
+  const references = {
+    clientes,
+    vehiculos,
+    usuarios,
+    productos,
   };
 
-  const handleExportMovCsv = () => {
-    const headers = ['Fecha', 'Tipo', 'Codigo Producto', 'Producto', 'Cantidad', 'ODS', 'Nota'];
-    const rows = filteredMovimientos.map((m) => {
-      const prod = productos.find((p) => p.id === m.productoId);
-      const odsObj = ods.find((o) => o.id === m.odsId);
-      return [
-        m.fecha,
-        m.tipo,
-        prod?.codigo || '',
-        prod?.nombre || '',
-        m.cantidad,
-        odsObj?.codigo || '',
-        m.nota,
-      ];
-    });
-    exportToCsv(`veramotors_movimientos_${today}.csv`, headers, rows);
-    notify('Reporte CSV de movimientos exportado.');
-  };
+  const sections = report
+    ? getReportSections(
+        report,
+        references,
+      )
+    : null;
+
+  async function downloadPdf() {
+    if (
+      exportLock.current ||
+      !report ||
+      loading ||
+      error
+    ) {
+      return;
+    }
+
+    exportLock.current = true;
+    setExporting(true);
+
+    try {
+      await exportOperationalReportPdf(
+        report,
+        references,
+      );
+
+      notify(
+        'Reporte PDF generado.',
+        'success',
+      );
+    } catch {
+      notify(
+        'No se pudo generar el PDF.',
+        'error',
+      );
+    } finally {
+      exportLock.current = false;
+      setExporting(false);
+    }
+  }
+
+  function downloadCsv() {
+    if (!report || loading || error) {
+      return;
+    }
+
+    try {
+      exportReportCsv(
+        report,
+        tab,
+        references,
+      );
+
+      notify(
+        'Reporte CSV generado.',
+        'success',
+      );
+    } catch {
+      notify(
+        'No se pudo generar el CSV.',
+        'error',
+      );
+    }
+  }
+
+  if (!canView) {
+    return (
+      <div className="page-container">
+        <div
+          className="card"
+          style={{ padding: 24 }}
+        >
+          No tiene permiso para consultar
+          los reportes operativos.
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="page-container">
       <div className="page-header">
         <div>
-          <h2 className="page-title">Reportes Operativos</h2>
-          <p className="page-description">
-            Indicadores calculados en tiempo real sobre órdenes, técnicos e inventario
-          </p>
-          <p className="card-subtitle">Integración con el reporte operativo pendiente.</p>
-        </div>
-        <div className="page-actions">
-          <button type="button" className="btn btn-secondary" onClick={handleExportMovCsv}>
-            <Download size={15} /> Exportar Movimientos CSV
-          </button>
-          <button type="button" className="btn btn-primary" onClick={handleExportOdsCsv}>
-            <Download size={15} /> Exportar ODS CSV
-          </button>
-        </div>
-      </div>
+          <h2 className="page-title">
+            Reportes operativos
+          </h2>
 
-      {/* Filters */}
-      <div className="card">
-        <div className="card-body" style={{ display: 'flex', alignItems: 'flex-end', gap: 14, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text-secondary)', fontWeight: 600, paddingBottom: 8 }}>
-            <Filter size={16} /> Filtros:
-          </div>
-          <div className="form-group">
-            <label className="form-label">Fecha desde</label>
-            <input
-              type="date"
-              className="form-control"
-              value={fechaInicio}
-              onChange={(e) => setFechaInicio(e.target.value)}
-            />
-          </div>
-          <div className="form-group">
-            <label className="form-label">Fecha hasta</label>
-            <input
-              type="date"
-              className="form-control"
-              value={fechaFin}
-              onChange={(e) => setFechaFin(e.target.value)}
-            />
-          </div>
-          <div className="form-group">
-            <label className="form-label">Estado ODS</label>
-            <select
-              className="form-control"
-              value={filterEstado}
-              onChange={(e) => setFilterEstado(e.target.value)}
-            >
-              <option value="Todos">Todos los estados</option>
-              {ORDER_STATES.map((st) => (
-                <option key={st} value={st}>
-                  {ORDER_LABELS[st]}
-                </option>
-              ))}
-            </select>
-          </div>
+          <p className="page-description">
+            Indicadores, productividad y consumo de inventario
+          </p>
+        </div>
+
+        <div className="page-actions">
           <button
             type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={() => {
-              setFechaInicio(addDaysISO(today, -30));
-              setFechaFin(today);
-              setFilterEstado('Todos');
-            }}
+            className="btn btn-secondary"
+            disabled={loading}
+            onClick={retry}
           >
-            Restablecer
+            <RefreshCw size={15} />
+            Actualizar
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={
+              !report ||
+              loading ||
+              Boolean(error) ||
+              exporting
+            }
+            onClick={downloadPdf}
+          >
+            <Download size={15} />
+
+            {exporting
+              ? 'Generando PDF...'
+              : 'Exportar PDF'}
           </button>
         </div>
       </div>
 
-      <div className="kpi-grid">
-        <StatCard
-          label="ODS en el período"
-          value={filteredOds.length}
-          sub="Según filtros activos"
-          icon={BarChart3}
-        />
-        <StatCard
-          label="Vehículos atendidos"
-          value={uniqueVehiclesCount}
-          sub="Unidades distintas"
-          icon={Wrench}
-          iconBg="#f0fdf4"
-          iconColor="#16a34a"
-        />
-        <StatCard
-          label="Presupuestos aprobados"
-          value="—"
-          sub="Presupuestos pendientes de integración"
-          icon={BarChart3}
-          iconBg="#eff6ff"
-          iconColor="#1d4ed8"
-        />
-        <StatCard
-          label="Movimientos de almacén"
-          value={filteredMovimientos.length}
-          sub="Movimientos físicos registrados"
-          icon={Package}
-          iconBg="#fff7ed"
-          iconColor="#ea580c"
-        />
-      </div>
+      <div
+        className="card"
+        style={{
+          padding: 18,
+          marginBottom: 18,
+        }}
+      >
+        <form onSubmit={consult}>
+          <div className="form-grid">
+            <div className="form-group">
+              <label className="form-label">
+                Fecha inicial
+              </label>
 
-      {/* ODS by State Chart + Tech Productivity */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 16 }}>
-        <div className="card">
-          <div className="card-header">
-            <h3 className="card-title">Cantidad de ODS por Estado</h3>
-          </div>
-          <div className="card-body">
-            <VerticalBarChart data={odsByEstado} />
-          </div>
-        </div>
+              <input
+                className="form-control"
+                type="date"
+                required
+                value={filters.inicio}
+                onChange={(event) =>
+                  change(
+                    'inicio',
+                    event.target.value,
+                  )
+                }
+              />
+            </div>
 
-        <div className="card">
-          <div className="card-header">
-            <h3 className="card-title">Productividad Básica de Técnicos</h3>
-          </div>
-          <div className="table-responsive">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Técnico</th>
-                  <th>Asignadas</th>
-                  <th>En curso</th>
-                  <th>Finalizadas / Calidad</th>
-                  <th>Unidades de salida asignadas</th>
-                </tr>
-              </thead>
-              <tbody>
-                {techProductivity.map((row) => (
-                  <tr key={row.tecnico.id}>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{row.tecnico.nombre}</div>
-                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                        {row.tecnico.especialidad}
-                      </div>
-                    </td>
-                    <td><strong>{row.total}</strong></td>
-                    <td><Badge variant="badge-orange">{row.inProgress}</Badge></td>
-                    <td><Badge variant="badge-green">{row.completed}</Badge></td>
-                    <td>{row.partsUsed} unid.</td>
-                  </tr>
+            <div className="form-group">
+              <label className="form-label">
+                Fecha final
+              </label>
+
+              <input
+                className="form-control"
+                type="date"
+                required
+                min={filters.inicio}
+                value={filters.fin}
+                onChange={(event) =>
+                  change(
+                    'fin',
+                    event.target.value,
+                  )
+                }
+              />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">
+                Estado de órdenes
+              </label>
+
+              <select
+                className="form-control"
+                value={filters.estado}
+                onChange={(event) =>
+                  change(
+                    'estado',
+                    event.target.value,
+                  )
+                }
+              >
+                <option value="">
+                  Todos los estados
+                </option>
+
+                {ORDER_STATES.map((state) => (
+                  <option
+                    key={state}
+                    value={state}
+                  >
+                    {ORDER_LABELS[state]}
+                  </option>
                 ))}
-              </tbody>
-            </table>
+              </select>
+            </div>
           </div>
-        </div>
+
+          {validationError && (
+            <p
+              className="form-error"
+              role="alert"
+            >
+              {validationError}
+            </p>
+          )}
+
+          <button
+            className="btn btn-primary"
+            type="submit"
+            disabled={loading}
+            style={{ marginTop: 12 }}
+          >
+            <Search size={15} />
+            Consultar reporte
+          </button>
+        </form>
+
+        <p
+          style={{
+            fontSize: 12,
+            color: 'var(--text-muted)',
+            marginTop: 12,
+          }}
+        >
+          Período máximo de 366 días.
+          El filtro de estado se aplica a las
+          órdenes de servicio. Los movimientos
+          se consultan por su propia fecha.
+        </p>
       </div>
 
-      {/* Services & Parts Used */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 16 }}>
-        <div className="card">
-          <div className="card-header">
-            <h3 className="card-title">Detalle de Servicios y Vehículos Atendidos</h3>
-          </div>
-          <div className="table-responsive">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>ODS</th>
-                  <th>Fecha</th>
-                  <th>Vehículo / Cliente</th>
-                  <th>Estado</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredOds.map((o) => {
-                  const veh = vehiculos.find((v) => v.id === o.vehiculoId);
-                  const cli = clientes.find((c) => c.id === o.clienteId);
-                  return (
-                    <tr key={o.id}>
-                      <td><strong>{o.codigo}</strong></td>
-                      <td>{formatDate(dateForFilter(o.fechaRecepcion))}</td>
-                      <td>
-                        <div style={{ fontWeight: 600 }}>{veh?.placa} — {veh?.marca} {veh?.modelo}</div>
-                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{getClienteNombre(cli)}</div>
-                      </td>
-                      <td>
-                        <OrderStatusBadge status={o.estado} />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
+      <DataFeedback
+        loading={loading}
+        error={error}
+        onRetry={retry}
+      />
 
-        <div className="card">
-          <div className="card-header">
-            <h3 className="card-title">Repuestos Utilizados y Stock Actual</h3>
+      {!loading && !error && report && (
+        <>
+          <div
+            style={{
+              marginBottom: 12,
+              color: 'var(--text-muted)',
+              fontSize: 12,
+            }}
+          >
+            Período consultado:
+            {' '}
+            {formatDate(report.inicio)}
+            {' al '}
+            {formatDate(report.fin)}
+            {' · Estado: '}
+            {ORDER_LABELS[report.estado] || 'Todos'}
+            {' · Generado: '}
+            {formatLimaDateTime(
+              report.generado_en,
+            )}
           </div>
-          <div className="table-responsive">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Repuesto</th>
-                  <th>Entregados (Salidas)</th>
-                  <th>Reservados</th>
-                  <th>Disponible</th>
-                </tr>
-              </thead>
-              <tbody>
-                {partsUsage.map(({ producto, salidas }) => (
-                  <tr key={producto.id}>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{producto.nombre}</div>
-                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{producto.codigo}</div>
-                    </td>
-                    <td><strong>{salidas}</strong> unid.</td>
-                    <td>{producto.stockReservado}</td>
-                    <td>{producto.stockDisponible}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+
+          <div className="kpi-grid">
+            <StatCard
+              label="Órdenes registradas"
+              value={report.total_ordenes}
+              sub="En el período consultado"
+              icon={ClipboardList}
+              iconBg="#eff6ff"
+              iconColor="#2563eb"
+            />
+
+            <StatCard
+              label="Vehículos atendidos"
+              value={report.vehiculos_atendidos}
+              sub="Vehículos distintos"
+              icon={Car}
+              iconBg="#f0fdf4"
+              iconColor="#16a34a"
+            />
+
+            <StatCard
+              label="Importe de presupuestos aprobados"
+              value={report.total_presupuestos_aprobados == null
+                ? '—'
+                : formatCurrency(report.total_presupuestos_aprobados)}
+              sub="En el período consultado"
+              icon={FileText}
+              iconBg="#fff7ed"
+              iconColor="#ea580c"
+            />
+
+            <StatCard
+              label="Movimientos de inventario"
+              value={report.total_movimientos}
+              sub="Registrados en el período"
+              icon={Package}
+              iconBg="#eff6ff"
+              iconColor="#2563eb"
+            />
           </div>
-        </div>
-      </div>
+
+          <div
+            className="dashboard-charts-grid"
+            style={{ marginBottom: 18 }}
+          >
+            <div className="card">
+              <div className="card-header">
+                <h3 className="card-title">
+                  Órdenes por estado
+                </h3>
+              </div>
+
+              <div className="card-body">
+                <VerticalBarChart
+                  data={getOrderChartData(
+                    report.ordenes_por_estado,
+                  )}
+                />
+              </div>
+            </div>
+
+            <div className="card">
+              <div className="card-header">
+                <h3 className="card-title">
+                  Distribución operativa
+                </h3>
+              </div>
+
+              <div className="card-body">
+                <DonutChart
+                  segments={getDonutData(
+                    report.ordenes_por_estado,
+                  )}
+                  centerLabel="ODS"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 12,
+              marginBottom: 16,
+            }}
+          >
+            <div className="tabs-bar">
+              {TABS.map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={
+                    `tab-btn ${tab === id ? 'active' : ''}`
+                  }
+                  onClick={() =>
+                    setTab(id)
+                  }
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <button
+              className="btn btn-secondary"
+              type="button"
+              onClick={downloadCsv}
+            >
+              <Download size={15} />
+              Exportar sección CSV
+            </button>
+          </div>
+
+          {tab === 'consumo' && (
+            <p
+              style={{
+                fontSize: 12,
+                color: 'var(--text-muted)',
+                marginBottom: 12,
+              }}
+            >
+              Las salidas corresponden al período
+              seleccionado. El stock mostrado es
+              el stock actual del inventario.
+            </p>
+          )}
+
+          <ReportDataTable
+            section={sections[tab]}
+          />
+        </>
+      )}
     </div>
   );
 }

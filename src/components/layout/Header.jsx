@@ -14,7 +14,8 @@ import {
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/auth-context';
 import { ROLE_LABELS, ROLE_PERMISSIONS } from '../../utils/constants';
-import { getClienteNombre, getTodayISO } from '../../utils/formatters';
+import { getClienteNombre } from '../../utils/formatters';
+import { getLimaToday } from '../../utils/reportDates';
 import { MENU_ITEMS } from './menuItems';
 import './Header.css';
 
@@ -30,6 +31,7 @@ export function Header({ onOpenMobileMenu }) {
     clientes,
     vehiculos,
     dataErrors,
+    loadingData,
   } = useApp();
 
   const location = useLocation();
@@ -74,12 +76,21 @@ export function Header({ onOpenMobileMenu }) {
     MENU_ITEMS.find((m) => (m.path === '/' ? location.pathname === '/' : location.pathname.startsWith(m.path))) ||
     MENU_ITEMS[0];
 
-  const today = getTodayISO();
+  const today = getLimaToday();
 
   const allowed = ROLE_PERMISSIONS[currentUser?.rol] || [];
-  const showInventoryAlerts = allowed.includes('/inventario') && !dataErrors.productos;
-  const showAppointmentAlerts = allowed.includes('/citas') && !dataErrors.citas;
-  const showBudgetAlerts = allowed.includes('/cotizaciones') && !dataErrors.cotizaciones;
+  const canViewInventory = allowed.includes('/inventario');
+  const canViewAppointments = allowed.includes('/citas');
+  const canViewBudgets = allowed.includes('/cotizaciones');
+
+  const showInventoryAlerts = !loadingData && canViewInventory && !dataErrors.productos;
+  const showAppointmentAlerts = !loadingData && canViewAppointments && !dataErrors.citas;
+  const showBudgetAlerts = !loadingData && canViewBudgets && !dataErrors.cotizaciones;
+  const alertsUnavailable = (
+    (canViewInventory && dataErrors.productos) ||
+    (canViewAppointments && dataErrors.citas) ||
+    (canViewBudgets && dataErrors.cotizaciones)
+  );
 
   const notifications = useMemo(() => {
     const list = [];
@@ -276,38 +287,43 @@ export function Header({ onOpenMobileMenu }) {
             <div className="topbar-popover">
               <div className="topbar-popover-header">
                 <span>Notificaciones del Taller</span>
-                <span className="badge badge-blue">{notifications.length}</span>
+                {!loadingData && !alertsUnavailable && (
+                  <span className="badge badge-blue">{notifications.length}</span>
+                )}
               </div>
               <div className="topbar-notif-list">
-                {notifications.length === 0 ? (
+                {(loadingData || alertsUnavailable || notifications.length === 0) && (
                   <div style={{ padding: 18, textAlign: 'center', color: 'var(--text-muted)', fontSize: 12.5 }}>
-                    No hay alertas pendientes.
+                    {loadingData
+                      ? 'Cargando alertas...'
+                      : alertsUnavailable
+                        ? 'Algunas alertas no están disponibles.'
+                        : 'No hay alertas pendientes.'}
                   </div>
-                ) : (
-                  notifications.map((n) => (
-                    <button
-                      key={n.id}
-                      type="button"
-                      className="topbar-notif-item"
-                      onClick={() => {
-                        setNotifOpen(false);
-                        navigate(n.route);
-                      }}
-                    >
-                      {n.type === 'warning' ? (
-                        <AlertTriangle size={16} color="#ea580c" style={{ flexShrink: 0, marginTop: 2 }} />
-                      ) : n.type === 'calendar' ? (
-                        <CalendarClock size={16} color="#2563eb" style={{ flexShrink: 0, marginTop: 2 }} />
-                      ) : (
-                        <FileText size={16} color="#2563eb" style={{ flexShrink: 0, marginTop: 2 }} />
-                      )}
-                      <div>
-                        <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{n.title}</div>
-                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{n.subtitle}</div>
-                      </div>
-                    </button>
-                  ))
                 )}
+                {notifications.map((n) => (
+                  <button
+                    key={n.id}
+                    type="button"
+                    className="topbar-notif-item"
+                    onClick={() => {
+                      setNotifOpen(false);
+                      navigate(n.route);
+                    }}
+                  >
+                    {n.type === 'warning' ? (
+                      <AlertTriangle size={16} color="#ea580c" style={{ flexShrink: 0, marginTop: 2 }} />
+                    ) : n.type === 'calendar' ? (
+                      <CalendarClock size={16} color="#2563eb" style={{ flexShrink: 0, marginTop: 2 }} />
+                    ) : (
+                      <FileText size={16} color="#2563eb" style={{ flexShrink: 0, marginTop: 2 }} />
+                    )}
+                    <div>
+                      <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{n.title}</div>
+                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{n.subtitle}</div>
+                    </div>
+                  </button>
+                ))}
               </div>
             </div>
           )}

@@ -31,23 +31,6 @@ export function MainLayout() {
         <Header onOpenMobileMenu={() => setMobileOpen(true)} />
 
         <main className="main-body">
-          <div
-            style={{
-              padding: '10px 14px',
-              marginBottom: 16,
-              border: '1px solid var(--border-light)',
-              borderRadius: 8,
-              fontSize: 12,
-              color: 'var(--text-secondary)',
-            }}
-          >
-            Autenticación, clientes, vehículos, citas,
-            trabajadores, inventario, órdenes de servicio,
-            diagnósticos, presupuestos, entregas, reclamos
-            y calificaciones conectados. Dashboard y
-            reportes pendientes de integración.
-          </div>
-
           {hasAccess ? (
             <Outlet />
           ) : (

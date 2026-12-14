@@ -50,7 +50,7 @@ export function VerticalBarChart({ data = [], height = 220, barColor = '#2563eb'
                 style={{
                   width: '100%',
                   maxWidth: 40,
-                  height: `${Math.max(4, pct * 0.72)}%`,
+                  height: `${item.value === 0 ? 0 : Math.max(4, pct * 0.72)}%`,
                   background: item.color || barColor,
                   borderRadius: '6px 6px 0 0',
                   opacity: hoveredIdx !== null && !isHovered ? 0.65 : 1,
