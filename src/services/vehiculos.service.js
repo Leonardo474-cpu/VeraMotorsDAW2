@@ -65,10 +65,39 @@ export async function registrarVehiculo(data) {
 }
 
 export async function editarVehiculo(id, data) {
+  const payload = getProfile(data);
+
+  if (data.placa !== undefined) {
+    payload.placa = data.placa.trim().toUpperCase();
+  }
+
   const result = await api.patch(
     `/vehiculos/${encodeURIComponent(id)}`,
-    getProfile(data),
+    payload,
   );
 
   return mapVehiculo(result);
+}
+
+export async function listarMarcasVehiculares() {
+  return api.get('/vehiculos/marcas');
+}
+
+export async function listarModelosVehiculares(marca) {
+  return api.get(
+    `/vehiculos/modelos?marca=${encodeURIComponent(marca)}`,
+  );
+}
+
+export async function registrarMarcaVehicular(marca) {
+  return api.post('/vehiculos/catalogo/marcas', {
+    marca: marca.trim(),
+  });
+}
+
+export async function registrarModeloVehicular(marca, modelo) {
+  return api.post('/vehiculos/catalogo/modelos', {
+    marca: marca.trim(),
+    modelo: modelo.trim(),
+  });
 }

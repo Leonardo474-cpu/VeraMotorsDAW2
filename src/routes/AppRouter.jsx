@@ -108,6 +108,13 @@ const UsuariosPage = lazy(() =>
     })),
 );
 
+const MarcasPage = lazy(() =>
+  import('../pages/Marcas/MarcasPage')
+    .then((module) => ({
+      default: module.MarcasPage,
+    })),
+);
+
 const ReportesPage = lazy(() =>
   import('../pages/Reportes/ReportesPage')
     .then((module) => ({
@@ -188,6 +195,11 @@ export function AppRouter() {
             <Route
               path="/usuarios"
               element={<UsuariosPage />}
+            />
+
+            <Route
+              path="/marcas"
+              element={<MarcasPage />}
             />
 
             <Route

@@ -13,6 +13,8 @@ export function InventoryModal({
   validate,
   idempotent = false,
   onReconcile,
+  rejectedStatuses = REJECTED_STATUSES,
+  saveDisabled = false,
 }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -70,7 +72,7 @@ export function InventoryModal({
     } catch (failure) {
       const rejected = !locked && (
         !submitted ||
-        (failure instanceof ApiError && REJECTED_STATUSES.includes(failure.status))
+        (failure instanceof ApiError && rejectedStatuses.includes(failure.status))
       );
 
       if (rejected) operation.current = null;
@@ -106,7 +108,11 @@ export function InventoryModal({
             type="submit"
             form="inventory-form"
             className="btn btn-primary"
-            disabled={saving || (locked && !canRetry)}
+            disabled={
+              saving ||
+              (locked && !canRetry) ||
+              (!locked && saveDisabled)
+            }
           >
             {saving ? 'Procesando...' : locked ? 'Reintentar' : saveLabel}
           </button>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useApp } from '../../context/app-context';
 
 import {
@@ -9,6 +9,11 @@ import {
   getClienteNombre,
   getVehiculoLabel,
 } from '../../utils/formatters';
+
+import {
+  canAttendAppointment,
+  getReceptionError,
+} from '../../utils/appointmentLifecycle';
 
 export function OrderReceptionModal({
   onClose,
@@ -21,8 +26,20 @@ export function OrderReceptionModal({
     addOds,
   } = useApp();
 
+  const [now, setNow] = useState(Date.now);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setNow(Date.now());
+    }, 1000);
+
+    return () => {
+      clearInterval(interval);
+    };
+  }, []);
+
   const pending = citas.filter(
-    (item) => item.estado === 'Pendiente',
+    (item) => canAttendAppointment(item, now),
   );
 
   const initialCita = pending.find((item) => item.id === initialCitaId);
@@ -34,7 +51,7 @@ export function OrderReceptionModal({
     observaciones: '',
   });
 
-  const cita = pending.find(
+  const cita = citas.find(
     (item) => item.id === form.citaId,
   );
 
@@ -56,6 +73,12 @@ export function OrderReceptionModal({
   function validate() {
     if (!cita) {
       return 'Seleccione una cita pendiente.';
+    }
+
+    const receptionError = getReceptionError(cita);
+
+    if (receptionError) {
+      return receptionError;
     }
 
     if (
@@ -126,6 +149,12 @@ export function OrderReceptionModal({
               Seleccione una cita
             </option>
 
+            {cita && !canAttendAppointment(cita, now) && (
+              <option value={cita.id} disabled>
+                {cita.fecha} {cita.hora} - No disponible
+              </option>
+            )}
+
             {pending.map((item) => (
               <option
                 key={item.id}
@@ -142,6 +171,19 @@ export function OrderReceptionModal({
               </option>
             ))}
           </select>
+
+          {pending.length === 0 && (
+            <span className="form-help">
+              No hay citas disponibles para recepción
+              en este momento.
+            </span>
+          )}
+
+          {cita && getReceptionError(cita, now) && (
+            <span className="form-error">
+              {getReceptionError(cita, now)}
+            </span>
+          )}
         </div>
 
         {cita && (

@@ -1,6 +1,12 @@
 import { api } from './api';
 import { getAllPages } from './pagination';
 
+const APPOINTMENT_STATUS_LABELS = {
+  PENDIENTE: 'Pendiente',
+  ATENDIDA: 'Atendida',
+  CANCELADA: 'Cancelada',
+};
+
 const formatter = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/Lima',
   year: 'numeric',
@@ -36,7 +42,9 @@ export function mapCita(cita) {
     fechaFin: fin.fecha,
     hora: inicio.hora,
     horaFin: fin.hora,
-    estado: 'Pendiente',
+    fechaHoraInicio: cita.fecha_hora_inicio,
+    fechaHoraFin: cita.fecha_hora_fin,
+    estado: APPOINTMENT_STATUS_LABELS[cita.estado] ?? cita.estado,
     observaciones: cita.observaciones || '',
     motivo: cita.observaciones || '',
   };
@@ -44,6 +52,12 @@ export function mapCita(cita) {
 
 export async function listarCitasPendientes() {
   const citas = await getAllPages('/citas/pendientes');
+
+  return citas.map(mapCita);
+}
+
+export async function listarCitas() {
+  const citas = await getAllPages('/citas');
 
   return citas.map(mapCita);
 }
@@ -58,4 +72,27 @@ export async function registrarCita(form) {
   });
 
   return mapCita(result);
+}
+
+export async function obtenerConfiguracionCitas() {
+  return api.get('/citas/configuracion');
+}
+
+export async function obtenerDisponibilidadCitas(
+  fecha,
+  clienteId,
+) {
+  const params = new URLSearchParams({ fecha });
+
+  if (clienteId) {
+    params.set('cliente_id', clienteId);
+  }
+
+  return api.get(`/citas/disponibilidad?${params}`);
+}
+
+export async function cancelarCita(id) {
+  return api.patch(
+    `/citas/${encodeURIComponent(id)}/cancelar`,
+  );
 }

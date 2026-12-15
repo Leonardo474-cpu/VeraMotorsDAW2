@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Star,
   Stethoscope,
+  Tags,
   Users,
 } from 'lucide-react';
 
@@ -27,5 +28,11 @@ export const MENU_ITEMS = [
   { path: '/calificaciones', label: 'Calificaciones', icon: Star, section: 'Operaciones' },
   { path: '/inventario', label: 'Inventario', icon: Package, section: 'Logística' },
   { path: '/usuarios', label: 'Usuarios', icon: ShieldCheck, section: 'Administración' },
+  {
+    path: '/marcas',
+    label: 'Marcas y modelos',
+    icon: Tags,
+    section: 'Administración',
+  },
   { path: '/reportes', label: 'Reportes', icon: BarChart3, section: 'Administración' },
 ];

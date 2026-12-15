@@ -1,4 +1,8 @@
-export const CITA_STATES = ['Pendiente', 'Confirmada', 'Atendida', 'Cancelada'];
+export const CITA_STATES = [
+  'Pendiente',
+  'Atendida',
+  'Cancelada',
+];
 
 export const ROLES = {
   ADMINISTRADOR: 'ADMINISTRADOR',
@@ -30,6 +34,7 @@ export const ROLE_PERMISSIONS = {
     '/calificaciones',
     '/inventario',
     '/usuarios',
+    '/marcas',
     '/reportes',
   ],
   RECEPCIONISTA: [
@@ -67,7 +72,6 @@ export const PERSON_TYPES = ['Persona natural', 'Persona jurídica'];
 
 export const CITA_STATE_BADGE = {
   Pendiente: 'badge-orange',
-  Confirmada: 'badge-blue',
   Atendida: 'badge-green',
   Cancelada: 'badge-red',
 };

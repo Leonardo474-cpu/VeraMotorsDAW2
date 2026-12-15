@@ -13,6 +13,9 @@ import {
 import { DataFeedback } from '../../components/common/DataFeedback';
 import { EmptyState } from '../../components/common/EmptyState';
 import { Pagination } from '../../components/common/Pagination';
+import {
+  VehicleCatalogFields,
+} from '../../components/common/VehicleCatalogFields';
 import { Modal } from '../../components/modals/Modal';
 
 const emptyForm = {
@@ -47,6 +50,7 @@ export function VehiculosPage() {
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  const [originalPlate, setOriginalPlate] = useState('');
   const [form, setForm] = useState(emptyForm);
   const [errors, setErrors] = useState({});
 
@@ -80,6 +84,7 @@ export function VehiculosPage() {
 
   const openCreate = () => {
     setEditingId(null);
+    setOriginalPlate('');
     setForm({
       ...emptyForm,
       clienteId: clientes[0]?.id || '',
@@ -90,6 +95,7 @@ export function VehiculosPage() {
 
   const openEdit = (veh) => {
     setEditingId(veh.id);
+    setOriginalPlate(veh.placa);
     setForm({
       clienteId: veh.clienteId,
       tipoVehiculo: veh.tipoVehiculo,
@@ -109,12 +115,32 @@ export function VehiculosPage() {
     const placaRegex = /^[A-Z0-9]{3}-[A-Z0-9]{3}$/;
     const placa = form.placa.trim().toUpperCase();
 
-    if (!editingId) {
-      if (!form.clienteId) next.clienteId = 'Seleccione un cliente propietario existente.';
+    const plateChanged =
+      !editingId ||
+      placa !== originalPlate.trim().toUpperCase();
+
+    if (!editingId && !form.clienteId) {
+      next.clienteId =
+        'Seleccione un cliente propietario existente.';
+    }
+
+    if (plateChanged) {
       if (!placa) {
         next.placa = 'Ingrese la placa del vehículo.';
       } else if (!placaRegex.test(placa)) {
-        next.placa = 'Formato inválido. Utilice el formato ABC-123.';
+        next.placa =
+          'Formato inválido. Utilice el formato ABC-123.';
+      } else {
+        const duplicatedPlate = vehiculos.some(
+          (vehicle) =>
+            vehicle.id !== editingId &&
+            vehicle.placa.trim().toUpperCase() === placa,
+        );
+
+        if (duplicatedPlate) {
+          next.placa =
+            'La placa ya está registrada en otro vehículo.';
+        }
       }
     }
     if (!form.tipoVehiculo.trim()) {
@@ -122,6 +148,14 @@ export function VehiculosPage() {
     }
     if (!form.marca.trim()) next.marca = 'Ingrese la marca.';
     if (!form.modelo.trim()) next.modelo = 'Ingrese el modelo.';
+
+    if (form.marca.trim().length > 80) {
+      next.marca = 'Máximo 80 caracteres.';
+    }
+
+    if (form.modelo.trim().length > 80) {
+      next.modelo = 'Máximo 80 caracteres.';
+    }
 
     const yearError = validateVehicleYear(form.año);
 
@@ -167,6 +201,13 @@ export function VehiculosPage() {
       color: form.color.trim(),
       vin: normalizeVin(form.vin),
     };
+
+    if (
+      editingId &&
+      payload.placa === originalPlate.trim().toUpperCase()
+    ) {
+      delete payload.placa;
+    }
 
     const result = editingId
       ? await updateVehiculo(editingId, payload)
@@ -404,7 +445,7 @@ export function VehiculosPage() {
                   className={`form-control ${errors.placa ? 'has-error' : ''}`}
                   placeholder="ABC-123"
                   value={form.placa}
-                  disabled={Boolean(editingId)}
+                  disabled={savingData}
                   maxLength={7}
                   onChange={(e) => {
                     const caracteres = e.target.value
@@ -416,39 +457,39 @@ export function VehiculosPage() {
                       ? `${caracteres.slice(0, 3)}-${caracteres.slice(3)}`
                       : caracteres;
 
-                    setForm({ ...form, placa });
+                    setForm((previous) => ({
+                      ...previous,
+                      placa,
+                    }));
+
+                    setErrors((previous) => ({
+                      ...previous,
+                      placa: undefined,
+                    }));
                   }}
                 />
                 {errors.placa && <span className="form-error">{errors.placa}</span>}
               </div>
 
-              <div className="form-group">
-                <label className="form-label">
-                  Marca <span className="required">*</span>
-                </label>
-                <input
-                  type="text"
-                  className={`form-control ${errors.marca ? 'has-error' : ''}`}
-                  placeholder="Toyota, Hyundai, Kia..."
-                  value={form.marca}
-                  onChange={(e) => setForm({ ...form, marca: e.target.value })}
-                />
-                {errors.marca && <span className="form-error">{errors.marca}</span>}
-              </div>
+              <VehicleCatalogFields
+                initialBrand={form.marca}
+                initialModel={form.modelo}
+                disabled={savingData}
+                errors={errors}
+                onChange={(marca, modelo) => {
+                  setForm((previous) => ({
+                    ...previous,
+                    marca,
+                    modelo,
+                  }));
 
-              <div className="form-group">
-                <label className="form-label">
-                  Modelo <span className="required">*</span>
-                </label>
-                <input
-                  type="text"
-                  className={`form-control ${errors.modelo ? 'has-error' : ''}`}
-                  placeholder="Hilux, Tucson, Corolla..."
-                  value={form.modelo}
-                  onChange={(e) => setForm({ ...form, modelo: e.target.value })}
-                />
-                {errors.modelo && <span className="form-error">{errors.modelo}</span>}
-              </div>
+                  setErrors((previous) => ({
+                    ...previous,
+                    marca: undefined,
+                    modelo: undefined,
+                  }));
+                }}
+              />
 
               <div className="form-group">
                 <label className="form-label" htmlFor="vehicle-year">

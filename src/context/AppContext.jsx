@@ -22,7 +22,7 @@ import {
 } from '../services/vehiculos.service';
 
 import {
-  listarCitasPendientes,
+  listarCitas,
   registrarCita,
 } from '../services/citas.service';
 
@@ -173,8 +173,10 @@ function appReducer(state, action) {
           ),
         ],
 
-        citas: state.citas.filter(
-          (cita) => cita.id !== item.citaId,
+        citas: state.citas.map((cita) =>
+          cita.id === item.citaId
+            ? { ...cita, estado: 'Atendida' }
+            : cita,
         ),
       };
     }
@@ -285,7 +287,7 @@ export function AppProvider({ children }) {
     if (['administrador', 'recepcionista'].includes(role)) {
       requests.push(
         ['clientes', listarClientes],
-        ['citas', listarCitasPendientes],
+        ['citas', listarCitas],
         ['reclamos', listarReclamos],
       );
     }
