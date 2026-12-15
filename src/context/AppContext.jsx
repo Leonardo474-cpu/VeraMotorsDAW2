@@ -23,6 +23,7 @@ import {
 
 import {
   listarCitasPendientes,
+  registrarCita,
 } from '../services/citas.service';
 
 import {
@@ -124,6 +125,20 @@ function appReducer(state, action) {
         ...state,
         vehiculos: state.vehiculos.map((v) => (v.id === action.payload.id ? { ...v, ...action.payload } : v)),
       };
+
+    case 'ADD_CITA': {
+      const item = action.payload;
+
+      return {
+        ...state,
+        citas: [
+          item,
+          ...state.citas.filter(
+            (cita) => cita.id !== item.id,
+          ),
+        ],
+      };
+    }
 
     case 'UPSERT_ORDER': {
       const item = action.payload;
@@ -508,6 +523,26 @@ export function AppProvider({ children }) {
       }
     },
     [notify, savingData],
+  );
+
+  // CITAS
+  const addCita = useCallback(
+    async (form) => {
+      const cita = await registrarCita(form);
+
+      dispatch({
+        type: 'ADD_CITA',
+        payload: cita,
+      });
+
+      notify(
+        'Cita registrada correctamente.',
+        'success',
+      );
+
+      return cita;
+    },
+    [notify],
   );
 
   // ODS
@@ -975,6 +1010,7 @@ export function AppProvider({ children }) {
     updateCliente,
     addVehiculo,
     updateVehiculo,
+    addCita,
     addOds,
     changeOdsEstado,
     assignOdsResponsables,

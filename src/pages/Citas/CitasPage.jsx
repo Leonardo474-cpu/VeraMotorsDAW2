@@ -3,6 +3,7 @@ import {
   Calendar,
   CalendarClock,
   List,
+  Plus,
   RefreshCw,
   Search,
 } from 'lucide-react';
@@ -13,6 +14,11 @@ import { Badge } from '../../components/common/Badge';
 import { EmptyState } from '../../components/common/EmptyState';
 import { DataFeedback } from '../../components/common/DataFeedback';
 import { OrderReceptionModal } from '../../components/orders/OrderReceptionModal';
+
+import {
+  AppointmentCreateModal,
+} from '../../components/appointments/AppointmentCreateModal';
+
 import { canReceiveVehicle } from '../../utils/orderWorkflow';
 import { getLimaToday } from '../../utils/reportDates';
 
@@ -30,8 +36,14 @@ export function CitasPage() {
   const [viewMode, setViewMode] = useState('tabla');
   const [search, setSearch] = useState('');
   const [receptionCitaId, setReceptionCitaId] = useState(null);
+  const [showCreateModal, setShowCreateModal] = useState(false);
   const [today, setToday] = useState(getLimaToday);
   const canReceive = canReceiveVehicle(currentUser);
+
+  const canCreate = [
+    'administrador',
+    'recepcionista',
+  ].includes(currentUser?.rol_id);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -100,7 +112,7 @@ export function CitasPage() {
         <div>
           <h2 className="page-title">Citas pendientes</h2>
           <p className="page-description">
-            Las citas son solicitadas por los clientes desde la aplicación móvil.
+            Gestione las citas registradas para la atención de vehículos.
           </p>
         </div>
 
@@ -125,12 +137,30 @@ export function CitasPage() {
 
           <button
             type="button"
-            className="btn btn-primary"
+            className="btn btn-secondary"
             onClick={loadBusinessData}
             disabled={loadingData}
           >
             <RefreshCw size={16} /> Actualizar
           </button>
+
+          {canCreate && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={
+                loadingData ||
+                Boolean(
+                  dataErrors.clientes ||
+                  dataErrors.vehiculos ||
+                  dataErrors.citas
+                )
+              }
+              onClick={() => setShowCreateModal(true)}
+            >
+              <Plus size={16} /> Nueva cita
+            </button>
+          )}
         </div>
       </div>
 
@@ -193,7 +223,11 @@ export function CitasPage() {
                       <td style={{ color: 'var(--electric-600)', fontWeight: 600 }}>
                         {c.hora}
                       </td>
-                      <td>{c.horaFin}</td>
+                      <td>
+                        {c.fechaFin && c.fechaFin !== c.fecha
+                          ? `${formatDate(c.fechaFin)} ${c.horaFin}`
+                          : c.horaFin}
+                      </td>
 
                       <td style={{ fontWeight: 600 }}>{getClienteNombre(cli)}</td>
 
@@ -301,7 +335,13 @@ export function CitasPage() {
                                 color: 'var(--electric-600)',
                               }}
                             >
-                              {c.hora} – {c.horaFin} • {veh?.placa || '—'}
+                              {c.hora}
+                              {' – '}
+                              {c.fechaFin && c.fechaFin !== c.fecha
+                                ? `${formatDate(c.fechaFin)} ${c.horaFin}`
+                                : c.horaFin}
+                              {' • '}
+                              {veh?.placa || '—'}
                             </strong>
                             <Badge variant={CITA_STATE_BADGE[c.estado]}>
                               {c.estado}
@@ -333,6 +373,12 @@ export function CitasPage() {
           </div>
         )}
       </div>
+
+      {canCreate && showCreateModal && (
+        <AppointmentCreateModal
+          onClose={() => setShowCreateModal(false)}
+        />
+      )}
 
       {canReceive && receptionCitaId && (
         <OrderReceptionModal
